@@ -37,12 +37,12 @@ test('maps diagnostics for every JavaScript line terminator to the correct funct
   }
 });
 
-test('limit is inclusive at 20, and 21 fails without a baseline', () => {
-  for (const score of [20, 21]) {
+test('limit is inclusive at 15, and 16 fails without a baseline', () => {
+  for (const score of [15, 16]) {
     const functions = analyze(`function branches(x: number) { ${'if (x) x--;'.repeat(score)} }`);
     assert.equal(functions[0].score, score);
     const [fn] = applyBaseline(functions, makeBaseline([]));
-    assert.equal(fn.status, score === 20 ? 'pass' : 'violation');
+    assert.equal(fn.status, score === 15 ? 'pass' : 'violation');
   }
 });
 

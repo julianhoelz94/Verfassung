@@ -220,6 +220,20 @@ export function remapDraftTargets(roots: DraftNode[], op: DraftOperation): Draft
 function markInserted(node: DraftNode, id: string): DraftNode {
   return { ...node, draftId: id, content: node.content.map(entry => entry.node ? { ...entry, node: markInserted(entry.node, id) } : { ...entry, draftId: id }) };
 }
+function draftFieldErrors(node: DraftNode, level: ContentOutline['kinds'][number]): UiMessage[] {
+  const messages = [];
+  for (const field of ['title', 'label'] as const) {
+    const policy = field === 'title' ? level.titlePolicy : level.labelPolicy;
+    if (policy === 'required' && !node[field]?.trim()) {
+      messages.push(field === 'title' ? ui.draftValidation.titleRequired : ui.draftValidation.labelRequired);
+    }
+    if (policy === 'none' && node[field]) {
+      messages.push(field === 'title' ? ui.draftValidation.titleNotAllowed : ui.draftValidation.labelNotAllowed);
+    }
+  }
+  return messages;
+}
+
 export function validateDraft(roots: DraftNode[], outline: ContentOutline, translate: (value: UiMessage) => string = value => value.en): string[] {
   const errors: string[] = []; const identities = new Set<string>();
   let endnotesStarted = false;
@@ -231,10 +245,8 @@ export function validateDraft(roots: DraftNode[], outline: ContentOutline, trans
     const level = byCode.get(node.kind); const name = `${level?.displayLabel ?? node.kind} ${node.label ?? ''}`.trim();
     if (!level || (parent ? !parent.allowedChildKinds.includes(node.kind) : !rootsAllowed.has(node.kind))) { errors.push(`${name}: ${translate(ui.draftValidation.invalidParent)}`); return; }
     if (identities.has(node.logicalId)) errors.push(`${name}: ${translate(ui.draftValidation.duplicateIdentity)}`); identities.add(node.logicalId);
-    for (const field of ['title', 'label'] as const) {
-      const policy = field === 'title' ? level.titlePolicy : level.labelPolicy;
-      if (policy === 'required' && !node[field]?.trim()) errors.push(`${name}: ${translate(field === 'title' ? ui.draftValidation.titleRequired : ui.draftValidation.labelRequired)}`);
-      if (policy === 'none' && node[field]) errors.push(`${name}: ${translate(field === 'title' ? ui.draftValidation.titleNotAllowed : ui.draftValidation.labelNotAllowed)}`);
+    for (const message of draftFieldErrors(node, level)) {
+      errors.push(`${name}: ${translate(message)}`);
     }
     node.content.forEach(entry => {
       if (entry.format === 'footnote') endnotesStarted = true;
@@ -260,23 +272,35 @@ export function scopedNodes(roots: DraftNode[], rootId: string, selection: strin
   return nodes([selected]).filter(node => node.kind === scope);
 }
 export type DraftDifference = { logicalId: string; field: string; before: string; after: string; sourceRevisionId?: string | null; targetRevisionId?: string | null };
+type DraftDiffUnit = { id: string; revision?: string | null; fields: Record<string, string> };
+function unitDifferences(id: string, before?: DraftDiffUnit, after?: DraftDiffUnit): DraftDifference[] {
+  const revisions = { sourceRevisionId: before?.revision, targetRevisionId: after?.revision };
+  if (!before || !after) {
+    return [{
+      logicalId: id,
+      field: before ? 'removed' : 'inserted',
+      before: before ? Object.values(before.fields).join(' · ') : '',
+      after: after ? Object.values(after.fields).join(' · ') : '',
+      ...revisions,
+    }];
+  }
+  return Object.keys(before.fields)
+    .filter(field => before.fields[field] !== after.fields[field])
+    .map(field => ({ logicalId: id, field, before: before.fields[field], after: after.fields[field], ...revisions }));
+}
+
 export function draftDifferences(source: DraftNode[], target: DraftNode[]): DraftDifference[] {
-  type Unit = { id: string; revision?: string | null; fields: Record<string, string> };
-  function flatten(roots: DraftNode[]): Map<string, Unit> {
-    const result = new Map<string, Unit>();
+  function flatten(roots: DraftNode[]): Map<string, DraftDiffUnit> {
+    const result = new Map<string, DraftDiffUnit>();
     function walk(node: DraftNode, parent: string, position: number) {
       result.set(node.logicalId, { id: node.logicalId, revision: token(node), fields: { title: node.title ?? '', label: node.label ?? '', parent, position: String(position) } });
       node.content.forEach((entry, index) => entry.node ? walk(entry.node, node.logicalId, index) : result.set(entry.logicalId!, { id: entry.logicalId!, revision: token(entry), fields: { text: entry.text ?? '', rich: JSON.stringify({ format: entry.format ?? 'plain', table: entry.table ?? null, footnoteLabel: entry.footnoteLabel ?? null, references: entry.references ?? [], marks: entry.marks ?? [], lineBreaksBefore:entry.lineBreaksBefore??0, annotation: entry.annotation ?? null }), parent: node.logicalId, position: String(index) } }));
     }
     roots.forEach((root, i) => walk(root, '', i)); return result;
   }
-  const before = flatten(source), after = flatten(target); const changes: DraftDifference[] = [];
-  for (const id of new Set([...before.keys(), ...after.keys()])) {
-    const a = before.get(id), b = after.get(id);
-    if (!a || !b) changes.push({ logicalId: id, field: a ? 'removed' : 'inserted', before: a ? Object.values(a.fields).join(' · ') : '', after: b ? Object.values(b.fields).join(' · ') : '', sourceRevisionId: a?.revision, targetRevisionId: b?.revision });
-    else for (const field of Object.keys(a.fields)) if (a.fields[field] !== b.fields[field]) changes.push({ logicalId: id, field, before: a.fields[field], after: b.fields[field], sourceRevisionId: a.revision, targetRevisionId: b.revision });
-  }
-  return changes;
+  const before = flatten(source), after = flatten(target);
+  return [...new Set([...before.keys(), ...after.keys()])]
+    .flatMap(id => unitDifferences(id, before.get(id), after.get(id)));
 }
 
 /** Draft preview IDs are local anchors; historical public IDs remain version scoped. */

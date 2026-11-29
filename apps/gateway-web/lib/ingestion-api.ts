@@ -188,6 +188,17 @@ export class SetupActionError extends Error {
   }
 }
 
+function setupFailureCode(status: number): SetupActionError['code'] {
+  switch (status) {
+    case 409:
+    case 428: return 'stale';
+    case 400: return 'invalid';
+    case 401: return 'session_expired';
+    case 403: return 'forbidden';
+    default: return 'unavailable';
+  }
+}
+
 async function setupCommand(
   id: string,
   path: string,
@@ -219,18 +230,7 @@ async function setupCommand(
     if (problem?.code === 'setup_confirmation_running') throw new SetupActionError('running');
     if (problem?.code === 'setup_creation_rejected') throw new SetupActionError('creation_rejected');
   }
-  if (!response.ok)
-    throw new SetupActionError(
-      response.status === 409 || response.status === 428
-        ? 'stale'
-        : response.status === 400
-          ? 'invalid'
-          : response.status === 401
-            ? 'session_expired'
-            : response.status === 403
-              ? 'forbidden'
-              : 'unavailable',
-    );
+  if (!response.ok) throw new SetupActionError(setupFailureCode(response.status));
   return response.json();
 }
 
@@ -342,15 +342,11 @@ function importTransitionCode(status: number, problem: { code?: unknown; error?:
     'TEXT_MARK_RANGE',
     'TEXT_MARK_OVERLAP',
   ];
-  return typeof problem.code === 'string' && known.includes(problem.code)
-    ? problem.code
-    : status === 401
-      ? 'session_expired'
-      : status === 403 && problem.error === 'Fresh authenticator confirmation required'
-        ? 'mfa'
-        : status === 403
-          ? 'forbidden'
-          : status === 409
-            ? 'conflict'
-            : 'unavailable';
+  if (typeof problem.code === 'string' && known.includes(problem.code)) return problem.code;
+  switch (status) {
+    case 401: return 'session_expired';
+    case 403: return problem.error === 'Fresh authenticator confirmation required' ? 'mfa' : 'forbidden';
+    case 409: return 'conflict';
+    default: return 'unavailable';
+  }
 }

@@ -67,6 +67,13 @@ type ConstitutionTextProps = {
   renderNode?: (node: OrderedNode, element: OrderedNodeElement) => ReactNode;
 };
 
+export function articleNumberLabel(kind: ReturnType<typeof effectiveDisplayKind>, label: ReactNode) {
+  if (!kind?.showLabel) return null;
+  if (kind.labelPlacement === "inline") return <span className="num">{label}</span>;
+  if (kind.labelPlacement === "superscript") return <sup className="num">{label}</sup>;
+  return null;
+}
+
 /** Keep configured heading order while giving an article's descriptive title less emphasis. */
 export function ConstitutionArticleHeading({
   article,
@@ -124,12 +131,7 @@ export function ConstitutionText({
         : (outline?.kinds[0]?.kindCode ?? "article"),
     ),
   );
-  const rootHeading = article
-    ? articleHeading(outline, {
-        ...article,
-        kind: article && "kind" in article ? article.kind : undefined,
-      })
-    : "";
+  const rootHeading = article ? articleHeading(outline, article) : "";
   return (
     <div
       className={`constitution-text text-column ${documentStyles.text}${showHeading && article ? " " + documentStyles.article : ""}`}
@@ -142,24 +144,12 @@ export function ConstitutionText({
           id={`${headingIdPrefix}-${article.articleNumber}`}
         >
           <ConstitutionArticleHeading
-            article={{
-              ...article,
-              kind: "kind" in article ? article.kind : undefined,
-            }}
+            article={article}
             outline={outline}
           />
         </Heading>
       ) : null}
-      {article &&
-      rootKind?.showLabel &&
-      rootKind.labelPlacement === "inline" ? (
-        <span className="num">{article.articleNumber}</span>
-      ) : null}
-      {article &&
-      rootKind?.showLabel &&
-      rootKind.labelPlacement === "superscript" ? (
-        <sup className="num">{article.articleNumber}</sup>
-      ) : null}
+      {article ? articleNumberLabel(rootKind, article.articleNumber) : null}
       {renderConstitutionBody({
         article,
         entries,
@@ -483,6 +473,13 @@ export function OrderedContentTree({
     new Map<string, { rootId: string; occurrenceId: string }>();
   const notes = indexedNotes ?? new Map<string, string>();
   const backlinks = indexedBacklinks ?? new Map<string, string[]>();
+  function indexBacklinks(item: OrderedEntry) {
+    for (const ref of item.references ?? []) {
+      if (ref.target.type !== "footnote" || !ref.target.footnoteId) continue;
+      const id = ref.target.footnoteId;
+      backlinks.set(id, [...(backlinks.get(id) ?? []), ref.logicalId]);
+    }
+  }
   function index(items: OrderedEntry[], rootId?: string) {
     for (const item of items) {
       if (item.node) {
@@ -500,12 +497,7 @@ export function OrderedContentTree({
           });
         if (item.format === "footnote" && item.logicalId && item.occurrenceId)
           notes.set(item.logicalId, item.occurrenceId);
-        for (const ref of item.references ?? [])
-          if (ref.target.type === "footnote" && ref.target.footnoteId)
-            backlinks.set(ref.target.footnoteId, [
-              ...(backlinks.get(ref.target.footnoteId) ?? []),
-              ref.logicalId,
-            ]);
+        indexBacklinks(item);
       }
     }
   }
@@ -676,9 +668,8 @@ export function OrderedContentTree({
       last!.entries.push(entry);
     else groups.push({ entries: [entry], concatenated });
   }
-  /** Render concatenated leaf labels with the same literal placement and callback precedence. */
-  function concatenatedLabel(unit: OrderedNode): ReactNode {
-    const kind = effectiveDisplayKind(kindByCode(outline, unit.kind));
+  /** Render ordered node labels using the configured placement and optional label renderer. */
+  function orderedNodeLabel(unit: OrderedNode, kind = effectiveDisplayKind(kindByCode(outline, unit.kind))): ReactNode {
     if (kind?.showLabel && kind.labelPlacement === "superscript")
       return (
         <sup className="num">
@@ -742,7 +733,7 @@ export function OrderedContentTree({
           }
         />
         {space}
-        {concatenatedLabel(unit)}
+        {orderedNodeLabel(unit)}
         {unit.content.map(concatenatedText)}
       </span>
     );
@@ -927,12 +918,6 @@ export function OrderedContentTree({
       number: null,
       title: node.title,
     });
-    const superscriptLabel =
-      kind?.showLabel && kind.labelPlacement === "superscript"
-        ? node.label
-        : null;
-    const inlineLabel =
-      kind?.showLabel && kind.labelPlacement === "inline" ? node.label : null;
     const element = (
       <section
         key={node.occurrenceId}
@@ -952,18 +937,7 @@ export function OrderedContentTree({
             returnTo={returnTo}
           />
         ) : null}
-        {superscriptLabel ? (
-          <sup className="num">
-            {renderLabel
-              ? renderLabel(node, superscriptLabel)
-              : superscriptLabel}
-          </sup>
-        ) : null}
-        {inlineLabel ? (
-          <span className="num">
-            {renderLabel ? renderLabel(node, inlineLabel) : inlineLabel}
-          </span>
-        ) : null}
+        {node.label ? orderedNodeLabel(node, kind) : null}
         <OrderedContentTree
           entries={node.content}
           outline={outline}

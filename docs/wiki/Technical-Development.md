@@ -131,16 +131,14 @@ Production deployment remains [[pending|Deployment-Information]] until a site CD
 ## Cognitive complexity in CI
 
 The required `cognitive-complexity` job checks Kotlin with detekt and
-TypeScript/JavaScript with ESLint and SonarJS. The limit is **20 per function**;
-existing debt is recorded in reviewed baselines. These tools are free and need no
+TypeScript/JavaScript with ESLint and SonarJS. The limit is **15 per function**.
+Exceptions require a reviewed baseline entry. These tools are free and need no
 Sonar server. The downloadable `cognitive-complexity` artifact includes locations
 and scores for over-limit functions, including existing debt. Tests are included.
 Kotlin exceptions also have reviewed maximum scores, so an increase in an existing
-function fails CI. All editor code follows the normal gates. The editor page,
-command route, publishing entry point and structured replay now meet the limits;
-their cleanup exceptions are removed. There are no construction exemptions.
+function fails CI. All editor code follows the same limits.
 Kotlin files also have a total cognitive-complexity budget of **100**, computed
-with detekt's file metric. Functions below 20 contribute to the total. Existing
+with detekt's file metric. Functions below the per-function limit contribute to the total. Existing
 over-budget files are baselined and cannot exceed their reviewed maxima. This
 encourages extraction into focused classes and modules as part of cleanup.
 

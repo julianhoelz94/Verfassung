@@ -96,11 +96,26 @@ function ImportsQueue({ rows, incomplete }: { rows: ImportCollectionRow[]; incom
     <div className={collection.groups}>{countries.filter(([key]) => shown.some(row => row.countryKey === key)).map(([key, country]) => <WorkCollectionGroup key={key} title={country}>
       <WorkCollectionSection>{shown.filter(row => row.countryKey === key).map(row => <ImportQueueRow key={row.kind + row.id} row={row} />)}</WorkCollectionSection>
     </WorkCollectionGroup>)}</div>
-    {!visible.length ? <div className={styles.empty}><BookOpen size={25} aria-hidden="true" /><h2>{t(incomplete ? inboxUi.incompleteTitle : rows.length ? m.noMatches : ui.admin.import.page.noImportsYet)}</h2>{rows.length ? <><p>{t(m.noMatchesHint)}</p><button type="button" className="btn" onClick={() => setFilters(emptyImportFilters)}>{t(inboxUi.clearAll)}</button></> : null}</div> : null}
+    {!visible.length ? renderEmptyImportQueue(incomplete, rows.length, t, () => setFilters(emptyImportFilters)) : null}
     {shown.length < visible.length ? <div className={styles.loadMore}><button type="button" className="btn" onClick={() => setLimit(limit + 20)}>{t(inboxUi.showMore)}</button></div> : null}
     <p className={styles.footnote}><Info size={16} aria-hidden="true" />{t(m.packageNote)}</p>
   </>;
 }
+
+function renderEmptyImportQueue(incomplete: boolean, count: number, t: ReturnType<typeof useTranslation>, clearFilters: () => void) {
+  const title = incomplete ? inboxUi.incompleteTitle : count ? m.noMatches : ui.admin.import.page.noImportsYet;
+  return (
+    <div className={styles.empty}>
+      <BookOpen size={25} aria-hidden="true" />
+      <h2>{t(title)}</h2>
+      {count ? <>
+        <p>{t(m.noMatchesHint)}</p>
+        <button type="button" className="btn" onClick={clearFilters}>{t(inboxUi.clearAll)}</button>
+      </> : null}
+    </div>
+  );
+}
+
 function ImportQueueRow({ row }: { row: ImportCollectionRow }) {
   const t = useTranslation();
   const tone = row.status === 'approved' ? 'added' : row.status === 'pending_review' ? 'info' : ['failed', 'rejected'].includes(row.status) ? 'changed' : 'neutral';

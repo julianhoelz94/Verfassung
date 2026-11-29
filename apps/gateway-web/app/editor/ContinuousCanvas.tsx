@@ -308,6 +308,24 @@ export type CanvasMarkerContext={noteId:string;referenceId:string;textId:string;
 export type CanvasTextContext={selected:boolean;canSplit:boolean;canMerge:boolean;anchor:CanvasMarkerContext['anchor']};
 type Props = { active?:boolean; units: CanvasUnit[]; label: string; editable: boolean; flowing: boolean; boundaries: boolean; automatic: boolean; delimiters: string[]; notes: { logicalId: string; label: string }[]; unitLabels?: Record<string, string>; resetVersion?: number; onSelectUnit?: (id: string) => void; onTextContextMenu?:(context:CanvasTextContext)=>void; onMarkerContextMenu?:(context:CanvasMarkerContext)=>void;onMarkerActivate?:(context:CanvasMarkerContext)=>void; onChange: (blocks: CanvasBlock[], grouping: string) => CanvasBlock[] | false | void; onActivate: (controller: CanvasController, textId: string) => void; onUndo: () => void; onRedo: () => void };
 
+/** Preserve the next block's protected boundary and explicit separators on Delete. */
+function handleForwardBoundaryDelete(current: EditorView, event: KeyboardEvent) {
+  const selection = current.state.selection;
+  if (event.key !== 'Delete' || selection.$from.parentOffset !== selection.$from.parent.content.size) return false;
+  const next = current.state.doc.maybeChild(selection.$from.index(0) + 1);
+  if (next?.attrs.protected) return true;
+  if (next && next.attrs.lineBreaksBefore > 0) {
+    current.dispatch(current.state.tr.setNodeMarkup(selection.$from.after(1), undefined, { ...next.attrs, lineBreaksBefore: next.attrs.lineBreaksBefore - 1 }));
+    return true;
+  }
+  if (next?.attrs.gapBefore) {
+    const boundary = selection.$from.after(1);
+    current.dispatch(current.state.tr.insertText(' ', boundary - 1).join(boundary + 1).setMeta('manual-boundary', true).setMeta('separator-at', boundary - 1));
+    return true;
+  }
+  return false;
+}
+
 export function ContinuousCanvas(props: Props) {
   const host = useRef<HTMLDivElement>(null), viewRef = useRef<EditorView | null>(null), latest = useRef(props), composing = useRef(false), lastSent = useRef('');
   const lastReceived=useRef(''), pending=useRef<string[]>([]), presentation=useRef(''), receivedReset=useRef(props.resetVersion), acceptedBlocks=useRef(new Map<string,CanvasBlock>());
@@ -338,10 +356,7 @@ export function ContinuousCanvas(props: Props) {
         if (event.key === 'Backspace' && selection.$from.parentOffset === 0 && selection.$from.parent.attrs.protected) return true;
         if (event.key === 'Backspace' && selection.$from.parentOffset === 0 && selection.$from.index(0)>0 && selection.$from.parent.attrs.lineBreaksBefore>0) {current.dispatch(current.state.tr.setNodeMarkup(selection.$from.before(1),undefined,{...selection.$from.parent.attrs,lineBreaksBefore:selection.$from.parent.attrs.lineBreaksBefore-1}));return true;}
         if (event.key === 'Backspace' && selection.$from.parentOffset === 0 && selection.$from.index(0)>0 && selection.$from.parent.attrs.gapBefore) { const boundary=selection.$from.before(1); current.dispatch(current.state.tr.insertText(' ',boundary-1).join(boundary+1).setMeta('manual-boundary',true).setMeta('separator-at',boundary-1));return true; }
-        if (event.key === 'Delete' && selection.$from.parentOffset === selection.$from.parent.content.size) {
-          const next = current.state.doc.maybeChild(selection.$from.index(0) + 1); if (next?.attrs.protected) return true;if(next&&next.attrs.lineBreaksBefore>0){current.dispatch(current.state.tr.setNodeMarkup(selection.$from.after(1),undefined,{...next.attrs,lineBreaksBefore:next.attrs.lineBreaksBefore-1}));return true;} if(next?.attrs.gapBefore){const boundary=selection.$from.after(1);current.dispatch(current.state.tr.insertText(' ',boundary-1).join(boundary+1).setMeta('manual-boundary',true).setMeta('separator-at',boundary-1));return true;}
-        }
-        return false;
+        return handleForwardBoundaryDelete(current, event);
       },
       handleDOMEvents: {
         focus: () => { activate(); return false; },

@@ -17,6 +17,7 @@ import {
 } from "../../lib/outline";
 import {
   OrderedContentTree,
+  articleNumberLabel,
   type ConstitutionCrossRefs,
 } from "./ConstitutionText";
 import { LocalizedTitle } from "./LocalizedRegion";
@@ -106,20 +107,11 @@ export function DiffConstitutionText({
             ))}
           </Heading>
         ) : null}
-        {article &&
-        rootKind?.showLabel &&
-        rootKind.labelPlacement === "inline" ? (
-          <span className="num">{rootLabel}</span>
-        ) : null}
-        {article &&
-        rootKind?.showLabel &&
-        rootKind.labelPlacement === "superscript" ? (
-          <sup className="num">{rootLabel}</sup>
-        ) : null}
+        {article ? articleNumberLabel(rootKind, rootLabel) : null}
         {left?.content != null || right?.content != null ? (
           <OrderedDiff
             entries={article?.content ?? []}
-            opposite={(side === "from" ? right : left)?.content ?? []}
+            opposite={other?.content ?? []}
             side={side}
             outline={outline}
             oppositeOutline={oppositeOutline ?? outline}
@@ -216,15 +208,24 @@ function OrderedDiff({
     );
   }
 
+  function siblingMatch(
+    entry: OrderedEntry,
+    other: OrderedEntry[],
+    selected: Map<OrderedEntry, OrderedEntry>,
+    remaining: Set<OrderedEntry>,
+  ) {
+    const existing = selected.get(entry);
+    if (existing || !legacyIdentity) return existing;
+    const match = legacyMatch(entry, other, remaining);
+    if (match) remaining.delete(match);
+    return match;
+  }
+
   /** Global logical identities retain priority across sibling scopes and recursive traversal order. */
   function pair(content: OrderedEntry[], other: OrderedEntry[]) {
     const { remaining, selected } = reserveIdentities(content, other);
     for (const entry of content) {
-      let match = selected.get(entry);
-      if (!match && legacyIdentity) {
-        match = legacyMatch(entry, other, remaining);
-        if (match) remaining.delete(match);
-      }
+      const match = siblingMatch(entry, other, selected, remaining);
       if (entry.node) {
         const counterpart =
           nodeIdentities.get(entry.node.logicalId) ?? match?.node;
@@ -423,6 +424,7 @@ function DiffNodeTree({
     <div className="node-tree">
       {aligned.map((pair, index) => {
         const node = side === "from" ? pair.left : pair.right;
+        if (!node) return null;
         const presentation = asOutlinePresentation(
           kindByCode(outline, pair.left?.kind ?? pair.right?.kind ?? "")
             ?.presentation,
@@ -435,12 +437,6 @@ function DiffNodeTree({
           const leftText = concatenatedText(pair.left ? [pair.left] : []);
           const rightText = concatenatedText(pair.right ? [pair.right] : []);
           const key = `${pair.left?.id ?? "l"}-${pair.right?.id ?? "r"}-${index}`;
-          if (side === "from" && !pair.left) {
-            return null;
-          }
-          if (side === "to" && !pair.right) {
-            return null;
-          }
           const kind = effectiveDisplayKind(
             kindByCode(outline, node?.kind ?? ""),
           );
@@ -455,9 +451,6 @@ function DiffNodeTree({
               labelPlacement={kind?.showLabel ? kind.labelPlacement : undefined}
             />
           );
-        }
-        if (!node) {
-          return null;
         }
         return (
           <DiffSectionNode

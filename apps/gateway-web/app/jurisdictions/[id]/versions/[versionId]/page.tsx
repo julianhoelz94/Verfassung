@@ -33,8 +33,7 @@ export default async function JurisdictionVersionPage({ params }: { params: Prom
   const user = await currentUser(), canEdit = Boolean(user?.roles.some(role => role === 'editor' || role === 'admin'));
   const [wikiResult, amendments] = await Promise.all([getWikiPage('constitution', constitution.id).then(wiki => ({ wiki, unavailable: false })).catch(() => ({ wiki: null, unavailable: true })), listAmendments(versionId).catch(() => [])]);
   const { wiki, unavailable: wikiUnavailable } = wikiResult;
-  const changeByArticle: Record<string, string> = {};
-  for (const amendment of amendments ?? []) for (const change of amendment.changes) if (change.articleNumber && !changeByArticle[change.articleNumber]) changeByArticle[change.articleNumber] = change.changeType;
+  const changeByArticle = indexArticleChanges(amendments);
   const publications = line.map(item => ({ id: item.id, snapshotId: snapshotVersionId(item), versionLabel: item.versionLabel, effectiveDate: item.effectiveDate }));
   if (!publications.some(item => item.snapshotId === versionId)) publications.splice(Math.max(0, index), 0, { id: version.id, snapshotId: versionId, versionLabel: version.versionLabel + ' · ' + versionId.slice(0, 8), effectiveDate: version.effectiveDate });
   return <FullWidthPage template="reader"><ContentTranslationRegion sourceLanguage={snapshot.languageCode}>
@@ -53,4 +52,16 @@ export default async function JurisdictionVersionPage({ params }: { params: Prom
       footer={<Pager previous={previous ? { href: `/jurisdictions/${id}/versions/${snapshotVersionId(previous)}`, label: `← ${previous.versionLabel}` } : undefined} next={next ? { href: `/jurisdictions/${id}/versions/${snapshotVersionId(next)}`, label: `${next.versionLabel} →` } : undefined} />}
     />
   </ContentTranslationRegion></FullWidthPage>;
+}
+
+function indexArticleChanges(amendments: Awaited<ReturnType<typeof listAmendments>>) {
+  const changes: Record<string, string> = {};
+  for (const amendment of amendments ?? []) {
+    for (const change of amendment.changes) {
+      if (change.articleNumber && !changes[change.articleNumber]) {
+        changes[change.articleNumber] = change.changeType;
+      }
+    }
+  }
+  return changes;
 }

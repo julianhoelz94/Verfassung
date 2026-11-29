@@ -170,6 +170,11 @@ export function DocumentLibrary({ initialPage, initialFolders, initialTags, init
     displayedGeneration.current = ++selectionSequence.current; setDocument(null); setCreating(true); setDrawerOpen(true); setSelectionPending(false);
     setShowImport(false); updateUrl(query, undefined, true);
   }
+  function matchesTagMembership(id: string, tagId: string, add: boolean) {
+    const record = page.items.find(item => item.id === id) ?? (document?.id === id ? document : undefined);
+    if (!record) return false;
+    return Boolean(record.tags?.some(tag => tag.id === tagId)) === add;
+  }
   async function organize(ids: string[], tagId: string, add: boolean, undoing = false) {
     if (!ids.length || !writable || busy) return;
     setBusy(true); setError(''); setNotice('');
@@ -179,8 +184,7 @@ export function DocumentLibrary({ initialPage, initialFolders, initialTags, init
     let actionError = '';
     try {
       for (const id of ids) {
-        const current = page.items.find(item => item.id === id) ?? (document?.id === id ? document : undefined);
-        if (current && Boolean(current.tags?.some(tag => tag.id === tagId)) === add) { completed.add(id); continue; }
+        if (matchesTagMembership(id, tagId, add)) { completed.add(id); continue; }
         const result = await libraryCommand<{ document: DocumentRecord }>({ command: add ? 'tag-add' : 'tag-remove', documentId: id, tagId });
         if (originSelection === selectionSequence.current) setDocument(current => current?.id !== result.document.id ? current : current.currentRevision > result.document.currentRevision ? { ...current, tags: result.document.tags } : result.document);
         changes.push({ documentId: id, tagId, add: !add });
@@ -291,6 +295,17 @@ export function DocumentLibrary({ initialPage, initialFolders, initialTags, init
       </section>;
   }
 
+  function renderDrawer() {
+    return <DocumentDetailsDrawer id={drawerId} open={drawerOpen && Boolean(document || creating)} title={document?.revision.title ?? t(m.newDocument)} height={drawerHeight} onHeightChange={setDrawerHeight} onClose={() => setDrawerOpen(false)}>
+      {document || creating ? <>
+      {selectionPending ? <p role="status">{t(m.loading)}</p> : null}
+      <fieldset className={styles.inspectorFields} disabled={selectionPending} aria-busy={selectionPending}>
+        <DocumentInspector key={creating ? 'new' : document!.id} embedded document={document} createMode={creating} writable={writable} tags={tags.filter(tag => !folders.some(folder => folder.tagId === tag.id))} folders={folders}
+          onDirtyChange={setDirty} onChanged={next => void changed(next, renderedSelection)} onClose={() => setDrawerOpen(false)} />
+      </fieldset></> : null}
+    </DocumentDetailsDrawer>;
+  }
+
   return <FullWidthPage template="collection"><PageChromeSurface ref={surface} style={{ '--document-drawer-height': `${drawerHeight}dvh` } as CSSProperties}>
     {renderToolbar()}
     <Stack gap="section" className={styles.body} data-drawer-open={drawerOpen && Boolean(document || creating)}>
@@ -317,13 +332,6 @@ export function DocumentLibrary({ initialPage, initialFolders, initialTags, init
       {renderResults()}
     </div>
     </Stack>
-    <DocumentDetailsDrawer id={drawerId} open={drawerOpen && Boolean(document || creating)} title={document?.revision.title ?? t(m.newDocument)} height={drawerHeight} onHeightChange={setDrawerHeight} onClose={() => setDrawerOpen(false)}>
-      {document || creating ? <>
-      {selectionPending ? <p role="status">{t(m.loading)}</p> : null}
-      <fieldset className={styles.inspectorFields} disabled={selectionPending} aria-busy={selectionPending}>
-        <DocumentInspector key={creating ? 'new' : document!.id} embedded document={document} createMode={creating} writable={writable} tags={tags.filter(tag => !folders.some(folder => folder.tagId === tag.id))} folders={folders}
-          onDirtyChange={setDirty} onChanged={next => void changed(next, renderedSelection)} onClose={() => setDrawerOpen(false)} />
-      </fieldset></> : null}
-    </DocumentDetailsDrawer>
+    {renderDrawer()}
   </PageChromeSurface></FullWidthPage>;
 }

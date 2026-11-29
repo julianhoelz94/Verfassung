@@ -10,7 +10,7 @@ import unittest
 from kotlin_scores import findings, main, make_baseline, violations
 
 
-def xml(score=21, function="example", path="services/example/src/main/kotlin/Example.kt", source="detekt.CognitiveComplexMethod"):
+def xml(score=16, function="example", path="services/example/src/main/kotlin/Example.kt", source="detekt.CognitiveComplexMethod"):
     return f'''<checkstyle><file name="{path}"><error source="{source}" message="The function {function} appears to be too complex based on Cognitive Complexity (complexity: {score})." /></file></checkstyle>'''
 
 
@@ -40,8 +40,8 @@ class KotlinScoreTest(unittest.TestCase):
         original = self.read(xml(30))
         baseline = make_baseline(original)
         self.assertEqual(violations(original, baseline), [])
-        self.assertEqual(violations(self.read(xml(21)), baseline), [])
-        self.assertEqual(violations(self.read(xml(20)), baseline), [])
+        self.assertEqual(violations(self.read(xml(16)), baseline), [])
+        self.assertEqual(violations(self.read(xml(15)), baseline), [])
         self.assertEqual(violations({}, baseline), [])
 
     def test_existing_function_body_score_increase_fails(self):
@@ -52,9 +52,9 @@ class KotlinScoreTest(unittest.TestCase):
 
     def test_new_function_or_file_above_limit_fails(self):
         baseline = make_baseline(self.read(xml(30)))
-        for content in [xml(21, function="new"), xml(21, path="services/other/Example.kt")]:
+        for content in [xml(16, function="new"), xml(16, path="services/other/Example.kt")]:
             with self.subTest(content=content):
-                self.assertIn("exceeds reviewed maximum 20", violations(self.read(content), baseline)[0])
+                self.assertIn("exceeds reviewed maximum 15", violations(self.read(content), baseline)[0])
 
     def test_line_shifts_do_not_change_identity(self):
         first = self.read(xml(30))
@@ -70,9 +70,9 @@ class KotlinScoreTest(unittest.TestCase):
 
     def test_invalid_baseline_rejected(self):
         original = make_baseline(self.read(xml()))
-        for baseline in [{**original, "version": 1}, {**original, "limit": 15},
+        for baseline in [{**original, "version": 1}, {**original, "limit": 20},
                          {**original, "entries": original["entries"] * 2},
-                         {**original, "entries": [{**original["entries"][0], "score": 20}]}]:
+                         {**original, "entries": [{**original["entries"][0], "score": 15}]}]:
             with self.subTest(baseline=baseline), self.assertRaises(ValueError):
                 violations({}, baseline)
 
@@ -138,7 +138,7 @@ class KotlinScoreTest(unittest.TestCase):
         with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
             self.assertEqual(main([*args, "--baseline"]), 0)
             original = self.baseline.read_bytes()
-            self.assertEqual(json.loads(original)["limit"], 20)
+            self.assertEqual(json.loads(original)["limit"], 15)
             self.assertEqual(json.loads(original)["file_limit"], 100)
             self.assertEqual(main(args), 0)
             self.report.write_text(xml(31))

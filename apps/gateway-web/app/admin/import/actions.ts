@@ -110,14 +110,7 @@ export async function transitionImportAction(
       reason,
     );
   } catch (error) {
-    if (error instanceof ImportTransitionError) {
-      if (error.code === "mfa")
-        return `/account/step-up?returnTo=${encodeURIComponent(returnTo)}`;
-      if (error.code === "session_expired")
-        return loginHref(returnTo);
-      return importErrorHref(returnTo, error.code);
-    }
-    return importErrorHref(returnTo, 'transition');
+    return transitionErrorHref(error, returnTo);
   }
   if (runId && action === "publish" && hasRole(user.roles, "editor")) {
     await prepareImportPackage(runId, await requireSessionBearer()).catch(
@@ -125,6 +118,17 @@ export async function transitionImportAction(
     );
   }
   return returnTo;
+}
+
+function transitionErrorHref(error: unknown, returnTo: string): string {
+  if (error instanceof ImportTransitionError) {
+    if (error.code === "mfa")
+      return `/account/step-up?returnTo=${encodeURIComponent(returnTo)}`;
+    if (error.code === "session_expired")
+      return loginHref(returnTo);
+    return importErrorHref(returnTo, error.code);
+  }
+  return importErrorHref(returnTo, 'transition');
 }
 
 export async function prepareImportPackageAction(

@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures/consent";
+import { test, expect, type Page } from "./fixtures/consent";
 import { signInAdmin, VERSION_2022 } from "./helpers";
 import { readFileSync } from "node:fs";
 
@@ -26,20 +26,7 @@ for (const width of [390, 820, 1440])
       await page.setExtraHTTPHeaders({ "Accept-Language": locale });
       await page.goto(href);
       const en = locale === "en";
-      const primary = page.locator('.nav-primary');
-      const imports = primary.locator('a[href="/import"]');
-      await expect(imports).toHaveText(en ? 'Imports' : 'Importe');
-      await expect(imports).toHaveAttribute('aria-current', 'page');
-      await expect(primary.locator('[aria-current="page"]')).toHaveCount(1);
-      const destinations = await primary.locator('a').evaluateAll(links => links.map(link => link.getAttribute('href')));
-      expect(destinations.slice(destinations.indexOf('/editor'), destinations.indexOf('/documents') + 1)).toEqual(['/editor', '/import', '/documents']);
-      if (width === 390) {
-        await page.getByRole('button', { name: en ? 'Account menu' : 'Kontomenü', exact: true }).click();
-        const mobileImports = page.locator('.menu-panel').getByRole('link', { name: en ? 'Imports' : 'Importe', exact: true });
-        await expect(mobileImports).toBeVisible();
-        await expect(mobileImports).toHaveAttribute('aria-current', 'page');
-        await page.keyboard.press('Escape');
-      }
+      await checkImportNavigation(page, en, width);
       const content = page.getByRole("tab", {
         name: en ? "Content" : "Inhalt",
         exact: true,
@@ -325,3 +312,20 @@ test("rejection retains one reason and requires explicit confirmation", async ({
     )
     .toBe("rejected");
 });
+
+async function checkImportNavigation(page: Page, en: boolean, width: number) {
+  const primary = page.locator('.nav-primary');
+  const imports = primary.locator('a[href="/import"]');
+  await expect(imports).toHaveText(en ? 'Imports' : 'Importe');
+  await expect(imports).toHaveAttribute('aria-current', 'page');
+  await expect(primary.locator('[aria-current="page"]')).toHaveCount(1);
+  const destinations = await primary.locator('a').evaluateAll(links => links.map(link => link.getAttribute('href')));
+  expect(destinations.slice(destinations.indexOf('/editor'), destinations.indexOf('/documents') + 1)).toEqual(['/editor', '/import', '/documents']);
+  if (width === 390) {
+    await page.getByRole('button', { name: en ? 'Account menu' : 'Kontomenü', exact: true }).click();
+    const mobileImports = page.locator('.menu-panel').getByRole('link', { name: en ? 'Imports' : 'Importe', exact: true });
+    await expect(mobileImports).toBeVisible();
+    await expect(mobileImports).toHaveAttribute('aria-current', 'page');
+    await page.keyboard.press('Escape');
+  }
+}

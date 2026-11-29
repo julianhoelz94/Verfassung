@@ -3,6 +3,20 @@ import { allPages, seedWorkflow, assertSubset } from './runtime.mjs';
 import { payloadFor, ensurePublished, findImport } from './content.mjs';
 import { namespace, rootsFor } from './definitions.mjs';
 
+async function verifyEditorialSnapshot(ctx, scenario, source, result, sourceOnly) {
+  const value = result.value;
+  const unchanged = await ctx.api('GET', `content/versions/${source.versionId}/content`, undefined, false);
+  assert.deepEqual(unchanged, source.snapshot, `${scenario.key}: immutable source`);
+  if (value.newVersionId && !result.preserved) {
+    const next = await ctx.api('GET', `catalog/versions/${value.newVersionId}`, undefined, false);
+    assert.equal(next.legalVersionId, source.version.legalVersionId ?? source.versionId, `${scenario.key}: correction legal identity`);
+    if (sourceOnly) {
+      const content = await ctx.api('GET', `content/versions/${value.newVersionId}/content`, undefined, false);
+      assert.deepEqual(content.roots.map(r => r.revisionId), source.snapshot.roots.map(r => r.revisionId), 'Source-only correction reuses text revisions');
+    }
+  }
+}
+
 export async function editorial(ctx, scenario, source, state, sourceOnly = false) {
   const observe = async () => {
     const active = await allPages(ctx.api, `editor/edit-sessions?versionId=${source.versionId}`);
@@ -49,16 +63,7 @@ export async function editorial(ctx, scenario, source, state, sourceOnly = false
     if (sourceOnly) assert.equal(value.sourceEvidenceRevisions[0].evidence.description, sourceDescription);
     else assert.equal(value.drafts[0].body, changedBody, `${scenario.key}: saved draft`);
   }
-  const unchanged = await ctx.api('GET', `content/versions/${source.versionId}/content`, undefined, false);
-  assert.deepEqual(unchanged, source.snapshot, `${scenario.key}: immutable source`);
-  if (value.newVersionId && !result.preserved) {
-    const next = await ctx.api('GET', `catalog/versions/${value.newVersionId}`, undefined, false);
-    assert.equal(next.legalVersionId, source.version.legalVersionId ?? source.versionId, `${scenario.key}: correction legal identity`);
-    if (sourceOnly) {
-      const content = await ctx.api('GET', `content/versions/${value.newVersionId}/content`, undefined, false);
-      assert.deepEqual(content.roots.map(r => r.revisionId), source.snapshot.roots.map(r => r.revisionId), 'Source-only correction reuses text revisions');
-    }
-  }
+  await verifyEditorialSnapshot(ctx, scenario, source, result, sourceOnly);
   return { ...result, sessionId: value.session.id, versionId: value.newVersionId ?? source.versionId, href: `/editor?sessionId=${value.session.id}`, state: value.fixtureArchived ? 'archived' : value.session.status };
 }
 export async function importWorkflow(ctx, scenario, state) {

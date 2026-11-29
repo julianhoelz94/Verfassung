@@ -66,13 +66,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     const form = await request.formData();
     const value = (key: string) => String(form.get(key) ?? '');
-    if (value('command') === 'stage') {
-      if (!canManageDocuments(user.roles)) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
-      const file = form.get('file');
-      if (file instanceof File && (file.size === 0 || file.size > 20 * 1024 * 1024)) return NextResponse.json({ error: 'size' }, { status: 400 });
-      const document = await stageDocument({ operationId: value('operationId'), title: value('title'), description: value('description'), sourceUrl: value('sourceUrl'), scopeRevisionId: null, ...optionalMetadata(form) }, file instanceof File ? file : null, await requireSessionBearer());
-      return NextResponse.json({ document });
-    }
+    if (value('command') === 'stage') return await stageUploadedDocument(form, user.roles);
     const targetType = value('targetType');
     const targetId = value('targetId');
     const scopeRevisionId = value('scopeRevisionId') || null;
@@ -92,18 +86,22 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 }
 
+async function stageUploadedDocument(form: FormData, roles: string[]): Promise<NextResponse> {
+  if (!canManageDocuments(roles)) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+  const value = (key: string) => String(form.get(key) ?? '');
+  const file = form.get('file');
+  if (file instanceof File && (file.size === 0 || file.size > 20 * 1024 * 1024)) return NextResponse.json({ error: 'size' }, { status: 400 });
+  const document = await stageDocument({ operationId: value('operationId'), title: value('title'), description: value('description'), sourceUrl: value('sourceUrl'), scopeRevisionId: null, ...optionalMetadata(form) }, file instanceof File ? file : null, await requireSessionBearer());
+  return NextResponse.json({ document });
+}
+
 async function executeDocumentCommand(form: FormData, type: EditableDocumentTarget, targetId: string, scopeRevisionId: string | null, authorization: string, canCreate: boolean): Promise<NextResponse> {
   const value = (key: string) => String(form.get(key) ?? '');
     const citationNote = value('citationNote').trim();
     if (citationNote.length > 4000) return NextResponse.json({ error: 'note' }, { status: 400 });
     let result;
     if (value('command') === 'create') {
-      if (!canCreate) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
-      const file = form.get('file');
-      if (file instanceof File && (file.size === 0 || file.size > 20 * 1024 * 1024)) return NextResponse.json({ error: 'size' }, { status: 400 });
-      result = { document: await createLinkedDocument(type, targetId, {
-        operationId: value('operationId'), title: value('title'), description: value('description'), sourceUrl: value('sourceUrl'), scopeRevisionId, ...optionalMetadata(form), ...(citationNote ? { citationNote } : {}),
-      }, file instanceof File ? file : null, authorization) };
+      return createUploadedDocument(form, type, targetId, scopeRevisionId, authorization, canCreate, citationNote);
     } else if (value('command') === 'attach') {
       result = { links: await attachDocument(type, targetId, value('documentId'), value('revisionId') || null, authorization, scopeRevisionId, citationNote || undefined) };
     } else if (value('command') === 'revise-material' && isMaterialTarget(type)) {
@@ -115,4 +113,15 @@ async function executeDocumentCommand(form: FormData, type: EditableDocumentTarg
       result = { links: await detachDocument(type, targetId, value('documentId'), authorization, scopeRevisionId) };
     } else return NextResponse.json({ error: 'command' }, { status: 400 });
   return NextResponse.json(result);
+}
+
+async function createUploadedDocument(form: FormData, type: EditableDocumentTarget, targetId: string, scopeRevisionId: string | null, authorization: string, canCreate: boolean, citationNote: string): Promise<NextResponse> {
+  if (!canCreate) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+  const value = (key: string) => String(form.get(key) ?? '');
+  const file = form.get('file');
+  if (file instanceof File && (file.size === 0 || file.size > 20 * 1024 * 1024)) return NextResponse.json({ error: 'size' }, { status: 400 });
+  const document = await createLinkedDocument(type, targetId, {
+    operationId: value('operationId'), title: value('title'), description: value('description'), sourceUrl: value('sourceUrl'), scopeRevisionId, ...optionalMetadata(form), ...(citationNote ? { citationNote } : {}),
+  }, file instanceof File ? file : null, authorization);
+  return NextResponse.json({ document });
 }

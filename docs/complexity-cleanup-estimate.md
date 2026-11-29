@@ -1,8 +1,9 @@
 # Cognitive complexity cleanup estimate
 
-## Current target and pilot
+## Historical cleanup target and pilot
 
-The agreed maximum is **20 per function** and **100 per Kotlin file**.
+This cleanup used a maximum of **20 per function** and **100 per Kotlin file**.
+See the [CI policy](cognitive-complexity.md) for the current limits.
 All editor code is back in scope as of 2026-10-30; there are no construction
 exemptions. The earlier editor deferrals described in the package history below
 have ended. Batch 1 now brings the editor page, command route, publishing and

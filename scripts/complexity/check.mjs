@@ -7,7 +7,7 @@ import { Linter } from 'eslint';
 import parser from '@typescript-eslint/parser';
 import sonarjs from 'eslint-plugin-sonarjs';
 
-export const LIMIT = 20;
+export const LIMIT = 15;
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const baselinePath = resolve(root, 'scripts/complexity/typescript-baseline.json');
 const output = resolve(root, 'build/reports/complexity/typescript');

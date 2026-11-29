@@ -50,10 +50,7 @@ class EditorDocumentService(
         authorization: String?,
     ): DocumentDto {
         require(targetType in setOf("library", "constitution", "version", "amendment") || targetType in ingestionLinkTypes || targetType in materialLinkTypes) { "Unsupported editor target" }
-        if (actor.roles.none { it == "editor" || it == "admin" }) {
-            if (bytes != null || request.citationKey != null || request.description.isNullOrBlank()) throw ForbiddenException("Library uploads require editor or admin")
-            if (request.bibliography != null && request.bibliography != BibliographyDto(type = "commentary")) throw ForbiddenException("Library metadata requires editor or admin")
-        }
+        requireCreationPermission(actor, request, bytes != null)
         require(bytes != null || !request.sourceUrl.isNullOrBlank() || (targetType in materialLinkTypes && !request.description.isNullOrBlank())) { "A file, source URL or commentary is required" }
         require((request.description?.length ?: 0) <= 10000 && (request.sourceUrl?.length ?: 0) <= 2048) { "Document metadata is too long" }
         if (targetType != "library") documents.requireEditableTarget(targetType, targetId, request.scopeRevisionId, authorization)
@@ -82,6 +79,12 @@ class EditorDocumentService(
         if (targetType != "library") documents.attach(targetType, targetId, LinkRequest(stored.id, stored.revision.id, request.scopeRevisionId, request.citationNote), actor, authorization)
         operations.save(actor.id, request.operationId, hash, stored.id, stored.revision.revision)
         return stored
+    }
+
+    private fun requireCreationPermission(actor: Actor, request: CreateLinkedDocumentRequest, hasFile: Boolean) {
+        if (actor.roles.any { it == "editor" || it == "admin" }) return
+        if (hasFile || request.citationKey != null || request.description.isNullOrBlank()) throw ForbiddenException("Library uploads require editor or admin")
+        if (request.bibliography != null && request.bibliography != BibliographyDto(type = "commentary")) throw ForbiddenException("Library metadata requires editor or admin")
     }
 
     /** A retried replacement must return the first uploaded revision, even after later edits. */

@@ -222,6 +222,25 @@ function amendmentPayload(record, ids) {
   };
 }
 
+async function publishDraftAmendment(record, ids, item) {
+  const revisions = await api('GET', `amendment/amendments/${item.id}/revisions`, undefined, true);
+  if (record.key === 'xa-2022-law' && revisions.length === 1) {
+    item = await api('POST', `amendment/amendments/${item.id}/revisions`, amendmentPayload(record, ids), true);
+  }
+  const review = await api('GET', `amendment/amendments/${item.id}/diff-review`, undefined, true);
+  for (const candidate of review.candidates) {
+    await api('POST', `amendment/amendments/${item.id}/diff-review/decisions`, {
+      expectedRevisionId: review.revisionId,
+      key: candidate.key,
+      fingerprint: candidate.fingerprint,
+      status: 'excluded_with_reason',
+      exclusionReason: 'Synthetic history fixture; no exact change-row selection is stored.',
+      reviewerAcknowledged: true,
+    }, true);
+  }
+  return api('POST', `amendment/amendments/${item.id}/publish`, undefined, true);
+}
+
 async function ensureAmendments(ids) {
   for (const record of manifest.amendments) {
     const constitutionId = ids.constitutions[record.constitution];
@@ -233,22 +252,7 @@ async function ensureAmendments(ids) {
       item = await api('POST', path, payload, true);
     }
     if (item?.status === 'draft' && !verifyOnly) {
-      const revisions = await api('GET', `amendment/amendments/${item.id}/revisions`, undefined, true);
-      if (record.key === 'xa-2022-law' && revisions.length === 1) {
-        item = await api('POST', `amendment/amendments/${item.id}/revisions`, amendmentPayload(record, ids), true);
-      }
-      const review = await api('GET', `amendment/amendments/${item.id}/diff-review`, undefined, true);
-      for (const candidate of review.candidates) {
-        await api('POST', `amendment/amendments/${item.id}/diff-review/decisions`, {
-          expectedRevisionId: review.revisionId,
-          key: candidate.key,
-          fingerprint: candidate.fingerprint,
-          status: 'excluded_with_reason',
-          exclusionReason: 'Synthetic history fixture; no exact change-row selection is stored.',
-          reviewerAcknowledged: true,
-        }, true);
-      }
-      item = await api('POST', `amendment/amendments/${item.id}/publish`, undefined, true);
+      item = await publishDraftAmendment(record, ids, item);
       list = await api('GET', `${path}?status=all`, undefined, true);
       item = list.find((amendment) => amendment.id === item.id);
     }
@@ -273,6 +277,19 @@ async function ensureAmendments(ids) {
   }
 }
 
+async function verifyIndexedVersion(country, version, ids) {
+  const payload = fixture(version.file);
+  const publicId = publicVersions[version.key];
+  const corrected = publicId !== ids.versions[version.key];
+  const query = `search/search?q=dignity&country=${country.isoCode}&versionId=${publicId}&effectiveDate=${payload.effectiveDate}&limit=50`;
+  const filtered = await api('GET', query);
+  if (corrected) {
+    if (filtered.total < 1) throw new Error(`${version.key}: current editorial snapshot is not indexed`);
+  } else assertEqual(filtered.total, 1, `${version.key} indexed version/date hit`);
+  assertFields(filtered.hits[0], { versionId: publicId, countryCode: country.isoCode, effectiveDate: payload.effectiveDate },
+    ['versionId', 'countryCode', 'effectiveDate'], `${version.key} search hit`);
+}
+
 async function verifyTotals(ids) {
   const countries = await api('GET', 'catalog/countries');
   assertEqual(manifest.countries.filter((expected) => countries.some((actual) => actual.isoCode === expected.isoCode)).length, manifest.expected.countries, 'fixture countries');
@@ -285,16 +302,7 @@ async function verifyTotals(ids) {
   if (!verifyOnly) await api('POST', 'search/reindex', undefined, true);
   for (const country of manifest.countries) {
     for (const version of country.versions) {
-      const payload = fixture(version.file);
-      const publicId = publicVersions[version.key];
-      const corrected = publicId !== ids.versions[version.key];
-      const query = `search/search?q=dignity&country=${country.isoCode}&versionId=${publicId}&effectiveDate=${payload.effectiveDate}&limit=50`;
-      const filtered = await api('GET', query);
-      if (corrected) {
-        if (filtered.total < 1) throw new Error(`${version.key}: current editorial snapshot is not indexed`);
-      } else assertEqual(filtered.total, 1, `${version.key} indexed version/date hit`);
-      assertFields(filtered.hits[0], { versionId: publicId, countryCode: country.isoCode, effectiveDate: payload.effectiveDate },
-        ['versionId', 'countryCode', 'effectiveDate'], `${version.key} search hit`);
+      await verifyIndexedVersion(country, version, ids);
     }
   }
   for (const [key, term] of [['xc-2020', 'Annual'], ['xc-2024', 'Biennial'], ['xc-2024', 'revised source note']]) {

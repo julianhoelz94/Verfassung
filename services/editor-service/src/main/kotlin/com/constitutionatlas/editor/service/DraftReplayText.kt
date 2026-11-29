@@ -8,20 +8,25 @@ import com.constitutionatlas.platform.OrderedTextMark
 internal object DraftReplayText {
     /** An absent format changes wording only; an explicit format replaces the full rich payload. */
     fun replace(step: DraftReplayStep) {
-        step.targetText {
-            listOf(
-                it.copy(
-                    text = step.operation.text ?: throw IllegalArgumentException("text is required"),
-                    draftId = step.operation.id,
-                    format = step.operation.format ?: it.format,
-                    table = if (step.operation.format != null) step.operation.table else it.table,
-                    footnoteLabel = if (step.operation.format != null) step.operation.footnoteLabel else it.footnoteLabel,
-                    references = if (step.operation.format != null) step.operation.references else it.references,
-                    annotation = if (step.operation.format != null) step.operation.annotation else it.annotation,
-                    marks = if (step.operation.format != null) step.operation.marks else it.marks,
-                    lineBreaksBefore = if (step.operation.format != null) step.operation.lineBreaksBefore ?: it.lineBreaksBefore else it.lineBreaksBefore,
-                ),
-            )
+        val operation = step.operation
+        step.targetText { entry ->
+            val text = operation.text ?: throw IllegalArgumentException("text is required")
+            val updated = if (operation.format == null) {
+                entry.copy(text = text, draftId = operation.id)
+            } else {
+                entry.copy(
+                    text = text,
+                    draftId = operation.id,
+                    format = operation.format,
+                    table = operation.table,
+                    footnoteLabel = operation.footnoteLabel,
+                    references = operation.references,
+                    annotation = operation.annotation,
+                    marks = operation.marks,
+                    lineBreaksBefore = operation.lineBreaksBefore ?: entry.lineBreaksBefore,
+                )
+            }
+            listOf(updated)
         }
     }
 

@@ -167,20 +167,18 @@ function handlePackageRoute(method, pathname, res) {
       `^/api/ingestion/migration-runs/${runId}/items/([^/]+)/(prepare|attempts)$`,
     ),
   );
-  if (itemPath) {
-    const item = run.items.find((candidate) => candidate.id === itemPath[1]);
-    if (method === "GET")
-      json(res, 200, {
-        items: attempts.filter((attempt) => attempt.itemId === item.id),
-        nextOffset: null,
-      });
-    else {
-      if (!prepareFixtureItem(item, res)) return true;
-      json(res, 200, item);
-    }
-    return true;
+  if (!itemPath) return false;
+  const item = run.items.find((candidate) => candidate.id === itemPath[1]);
+  if (method === "GET")
+    json(res, 200, {
+      items: attempts.filter((attempt) => attempt.itemId === item.id),
+      nextOffset: null,
+    });
+  else {
+    if (!prepareFixtureItem(item, res)) return true;
+    json(res, 200, item);
   }
-  return false;
+  return true;
 }
 
 function prepareFixtureItem(item, res) {
@@ -220,19 +218,14 @@ function prepareFixtureItem(item, res) {
 }
 
 function handleRecordRoute(method, pathname, res) {
+  if (method !== "GET") return false;
   for (const [index, id] of ids.entries()) {
-    if (
-      method === "GET" &&
-      pathname === `/api/document/documents/${id.document}/revisions/1/file`
-    ) {
+    if (pathname === `/api/document/documents/${id.document}/revisions/1/file`) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       res.end(source(index ? 1953 : 1946));
       return true;
     }
-    if (
-      method === "GET" &&
-      pathname === `/api/content/versions/${id.version}/content`
-    ) {
+    if (pathname === `/api/content/versions/${id.version}/content`) {
       json(res, 200, {
         generation: 1,
         settingsRevisionId: null,
@@ -255,10 +248,7 @@ function handleRecordRoute(method, pathname, res) {
       });
       return true;
     }
-    if (
-      method === "GET" &&
-      pathname === `/api/catalog/versions/${id.version}/reader-settings`
-    ) {
+    if (pathname === `/api/catalog/versions/${id.version}/reader-settings`) {
       json(res, 200, {
         kinds: [
           {
@@ -277,10 +267,7 @@ function handleRecordRoute(method, pathname, res) {
       });
       return true;
     }
-    if (
-      method === "GET" &&
-      pathname === `/api/ingestion/import-jobs/${id.job}/export`
-    ) {
+    if (pathname === `/api/ingestion/import-jobs/${id.job}/export`) {
       json(res, 200, {
         fidelity: [],
         fidelityComplete: true,

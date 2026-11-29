@@ -50,15 +50,14 @@ object BibtexCodec {
         val title = fields["title"]?.takeIf(String::isNotBlank) ?: entry.key.also {
             warnings.add("The entry has no title; its citation key is used as the title.")
         }
-        if (!keyPattern.matches(entry.key)) warnings.add("Choose a valid citation key before importing this entry.")
-        if ("file" in fields) warnings.add("File references are retained as metadata. Upload attachment files separately.")
-        if ("crossref" in fields || "xdata" in fields) warnings.add("Cross-references are retained as metadata; inherited fields are not expanded.")
+        addEntryWarnings(entry.key, fields, warnings)
         val source = fields["url"]?.takeIf(String::isNotBlank)
-        if (source != null && (!validUrl(source) || source.length > 2048)) warnings.add("The URL cannot be used as a source link; it is retained as metadata instead.")
+        val sourceLink = source?.takeIf { it.length <= 2048 && validUrl(it) }
+        if (source != null && sourceLink == null) warnings.add("The URL cannot be used as a source link; it is retained as metadata instead.")
         val extra = fields.filterKeys { it !in knownFields }.toMutableMap()
         if ("date" in fields && "year" in fields) extra["year"] = fields.getValue("year")
         if ("journal" in fields && "booktitle" in fields) extra["booktitle"] = fields.getValue("booktitle")
-        if (source != null && (!validUrl(source) || source.length > 2048)) extra["url"] = source
+        if (source != null && sourceLink == null) extra["url"] = source
         val authors = names(entry.fields["author"])
         val editors = names(entry.fields["editor"])
         val bibliography = BibliographyDto(
@@ -88,7 +87,13 @@ object BibtexCodec {
         }
         val description = fields["note"]
         if ((description?.length ?: 0) > 10000) warnings.add("The long description is retained in the bibliography without duplicating it as a description.")
-        return Record(title, bibliography.copy(extra = extra), source?.takeIf { validUrl(it) && it.length <= 2048 }, description?.takeIf { it.length <= 10000 }, warnings)
+        return Record(title, bibliography.copy(extra = extra), sourceLink, description?.takeIf { it.length <= 10000 }, warnings)
+    }
+
+    private fun addEntryWarnings(key: String, fields: Map<String, String>, warnings: MutableList<String>) {
+        if (!keyPattern.matches(key)) warnings.add("Choose a valid citation key before importing this entry.")
+        if ("file" in fields) warnings.add("File references are retained as metadata. Upload attachment files separately.")
+        if ("crossref" in fields || "xdata" in fields) warnings.add("Cross-references are retained as metadata; inherited fields are not expanded.")
     }
 
     fun encode(documents: List<DocumentDto>, attachmentPaths: Map<java.util.UUID, List<String>> = emptyMap()): String =

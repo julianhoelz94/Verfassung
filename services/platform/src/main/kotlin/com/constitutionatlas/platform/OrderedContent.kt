@@ -114,11 +114,7 @@ object OrderedContentText {
         var previousChild = false
         for (entry in content) {
             val child = entry.type == "child"
-            val part = when (entry.type) {
-                "text" -> requireNotNull(entry.text) { "Ordered text entry has no text" }
-                "child" -> entries(requireNotNull(entry.node) { "Ordered child entry has no node" }.content)
-                else -> throw IllegalArgumentException("Unknown ordered entry type '${entry.type}'")
-            }
+            val part = entryText(entry)
             if (entry.lineBreaksBefore > 0) append("\n".repeat(entry.lineBreaksBefore))
             if (part.isEmpty()) continue
             if (entry.lineBreaksBefore == 0 && isNotEmpty() && (child || previousChild) && !last().isWhitespace() && !part.first().isWhitespace()) {
@@ -127,6 +123,12 @@ object OrderedContentText {
             append(part)
             previousChild = child
         }
+    }
+
+    private fun entryText(entry: OrderedEntry): String = when (entry.type) {
+        "text" -> requireNotNull(entry.text) { "Ordered text entry has no text" }
+        "child" -> entries(requireNotNull(entry.node) { "Ordered child entry has no node" }.content)
+        else -> throw IllegalArgumentException("Unknown ordered entry type '${entry.type}'")
     }
 }
 

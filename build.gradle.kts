@@ -93,7 +93,7 @@ fun Task.checkKotlinScores(vararg arguments: String) {
 }
 
 tasks.register<JavaExec>("cognitiveComplexity") {
-    description = "Enforce Kotlin method (20) and file (100) cognitive complexity budgets."
+    description = "Enforce Kotlin method (15) and file (100) cognitive complexity budgets."
     dependsOn(cognitiveComplexityReport)
     configureCognitiveComplexity()
     args(

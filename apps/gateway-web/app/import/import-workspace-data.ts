@@ -28,7 +28,7 @@ export async function loadImportWorkspace(authorization: string, locale: Locale)
     const details = await Promise.all(runs.slice(offset, offset + 6).map(run => getMigrationRun(run.id, authorization).catch(() => null)));
     for (const [index, run] of details.entries()) {
       if (!run) membershipUnavailable = true;
-      for (const item of run?.items ?? []) if (item.result.jobId) members.add(item.result.jobId);
+      addPackageMembers(run, members);
       packageRows.push(packageRow(runs[offset + index], run, allJobs, locale));
     }
   }
@@ -36,4 +36,10 @@ export async function loadImportWorkspace(authorization: string, locale: Locale)
     id: job.id, kind: 'job', title: job.constitutionTitle || message(locale, ui.remainingStatus.constitutionUnavailable), ...jobCountry(job, locale), period: job.versionLabel || message(locale, ui.remainingStatus.versionUnavailable), status: job.status, href: `/import/jobs/${encodeURIComponent(job.id)}`,
   }));
   return { rows: [...jobRows, ...packageRows], unavailable: jobs.status === 'rejected' || packages.status === 'rejected', membershipUnavailable };
+}
+
+function addPackageMembers(run: MigrationRun | null, members: Set<string>) {
+  for (const item of run?.items ?? []) {
+    if (item.result.jobId) members.add(item.result.jobId);
+  }
 }

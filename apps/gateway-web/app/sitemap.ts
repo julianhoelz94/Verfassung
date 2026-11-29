@@ -36,24 +36,28 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           lastModified: new Date(),
         });
 
-        let articles;
-        try {
-          articles = await listAllArticles(version.id, false);
-        } catch {
-          continue;
-        }
-
-        for (const article of articles) {
-          entries.push({
-            url: absoluteUrl(
-              `/countries/${country.isoCode}/versions/${version.id}/articles/${article.id}`,
-            ),
-            lastModified: new Date(),
-          });
-        }
+        await appendVersionArticles(entries, country.isoCode, version.id);
       }
     }
   }
 
   return entries;
+}
+
+async function appendVersionArticles(entries: MetadataRoute.Sitemap, isoCode: string, versionId: string) {
+  let articles;
+  try {
+    articles = await listAllArticles(versionId, false);
+  } catch {
+    return;
+  }
+
+  for (const article of articles) {
+    entries.push({
+      url: absoluteUrl(
+        `/countries/${isoCode}/versions/${versionId}/articles/${article.id}`,
+      ),
+      lastModified: new Date(),
+    });
+  }
 }

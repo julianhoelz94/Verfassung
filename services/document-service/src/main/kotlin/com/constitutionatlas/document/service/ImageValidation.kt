@@ -34,30 +34,7 @@ internal object ImageValidation {
                     }
                 }
             }
-            "image/webp" -> {
-                if (bytes.size < 30) return false
-                val subtype = String(bytes, 12, 4, Charsets.US_ASCII)
-                when (subtype) {
-                    "VP8X" -> {
-                        val width = 1 + (bytes[24].toInt() and 255) + ((bytes[25].toInt() and 255) shl 8) + ((bytes[26].toInt() and 255) shl 16)
-                        val height = 1 + (bytes[27].toInt() and 255) + ((bytes[28].toInt() and 255) shl 8) + ((bytes[29].toInt() and 255) shl 16)
-                        width to height
-                    }
-                    "VP8L" -> {
-                        if (bytes[20].toInt() and 255 != 0x2f) return false
-                        val width = 1 + (bytes[21].toInt() and 255) + (((bytes[22].toInt() and 255) and 0x3f) shl 8)
-                        val height = 1 + ((bytes[22].toInt() and 255) ushr 6) + ((bytes[23].toInt() and 255) shl 2) + (((bytes[24].toInt() and 255) and 0x0f) shl 10)
-                        width to height
-                    }
-                    "VP8 " -> {
-                        if (bytes[23] != 0x9d.toByte() || bytes[24] != 0x01.toByte() || bytes[25] != 0x2a.toByte()) return false
-                        val width = (bytes[26].toInt() and 255) + (((bytes[27].toInt() and 255) and 0x3f) shl 8)
-                        val height = (bytes[28].toInt() and 255) + (((bytes[29].toInt() and 255) and 0x3f) shl 8)
-                        width to height
-                    }
-                    else -> return false
-                }
-            }
+            "image/webp" -> webpDimensions(bytes) ?: return false
             "image/avif" -> {
                 val marker = "ispe".toByteArray(Charsets.US_ASCII)
                 val index = bytes.indices.firstOrNull { at ->
@@ -73,5 +50,30 @@ internal object ImageValidation {
             else -> return false
         }
         return dimensions.first in 1..10000 && dimensions.second in 1..10000 && dimensions.first.toLong() * dimensions.second <= 100_000_000
+    }
+
+    private fun webpDimensions(bytes: ByteArray): Pair<Int, Int>? {
+        if (bytes.size < 30) return null
+        val subtype = String(bytes, 12, 4, Charsets.US_ASCII)
+        return when (subtype) {
+            "VP8X" -> {
+                val width = 1 + (bytes[24].toInt() and 255) + ((bytes[25].toInt() and 255) shl 8) + ((bytes[26].toInt() and 255) shl 16)
+                val height = 1 + (bytes[27].toInt() and 255) + ((bytes[28].toInt() and 255) shl 8) + ((bytes[29].toInt() and 255) shl 16)
+                width to height
+            }
+            "VP8L" -> {
+                if (bytes[20].toInt() and 255 != 0x2f) return null
+                val width = 1 + (bytes[21].toInt() and 255) + (((bytes[22].toInt() and 255) and 0x3f) shl 8)
+                val height = 1 + ((bytes[22].toInt() and 255) ushr 6) + ((bytes[23].toInt() and 255) shl 2) + (((bytes[24].toInt() and 255) and 0x0f) shl 10)
+                width to height
+            }
+            "VP8 " -> {
+                if (bytes[23] != 0x9d.toByte() || bytes[24] != 0x01.toByte() || bytes[25] != 0x2a.toByte()) return null
+                val width = (bytes[26].toInt() and 255) + (((bytes[27].toInt() and 255) and 0x3f) shl 8)
+                val height = (bytes[28].toInt() and 255) + (((bytes[29].toInt() and 255) and 0x3f) shl 8)
+                width to height
+            }
+            else -> null
+        }
     }
 }

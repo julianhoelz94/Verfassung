@@ -32,7 +32,7 @@ export function delimitSentences(
       continue;
     }
     while (end < text.length && /\s/u.test(text[end])) end++;
-    if (end > start) result.push(text.slice(start, end));
+    result.push(text.slice(start, end));
     start = end;
     index = end;
   }

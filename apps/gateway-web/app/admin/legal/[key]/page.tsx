@@ -40,14 +40,7 @@ export default async function AdminLegalPage({
     <WorkspacePage width="reading" header={<PageHeader title={<T value={key.startsWith('impressum') ? ui.legal.editImprint : ui.legal.editPrivacyNotice} />} meta={<T value={ui.attrs.adminLegalKeyPagePageHeaderMeta} />} />}>
       <p><Link href="/setup"><T value={{ en: 'Return to setup', de: 'Zurück zur Einrichtung' }} /></Link></p>
 
-      <LocalizedRegion as="nav" className="section-nav" label={reviewUi.legalPages}>
-        <a href={`/admin/legal/impressum${key.endsWith('_en') ? '_en' : ''}`} aria-current={key.startsWith('impressum') ? 'page' : undefined}><T value={ui.legal.imprint} /></a>
-        <a href={`/admin/legal/datenschutz${key.endsWith('_en') ? '_en' : ''}`} aria-current={key.startsWith('datenschutz') ? 'page' : undefined}><T value={ui.legal.privacyNotice} /></a>
-      </LocalizedRegion>
-      <Inline as="nav" className="inline-actions" aria-label={title}>
-        <a href={`/admin/legal/${key.startsWith('impressum') ? 'impressum' : 'datenschutz'}`}><T value={ui.legal.germanVersion} /></a>
-        <a href={`/admin/legal/${key.startsWith('impressum') ? 'impressum_en' : 'datenschutz_en'}`}><T value={ui.legal.englishVersion} /></a>
-      </Inline>
+      {renderLegalNavigation(key, title)}
       {paramsMessage.error ? <Alert tone="error"><T value={errorMessage} /></Alert> : null}
       {paramsMessage.saved ? <Alert tone="info"><T value={ui.admin.legal.key.page.draftSavedThePublicPageHasNot} /></Alert> : null}
       {paramsMessage.published ? <Alert tone="info"><T value={ui.admin.legal.key.page.publishedRevisionUpdated} /></Alert> : null}
@@ -95,6 +88,23 @@ export default async function AdminLegalPage({
         </Card>
       ) : null}
     </WorkspacePage>
+  );
+}
+
+function renderLegalNavigation(key: string, title: string) {
+  const englishSuffix = key.endsWith('_en') ? '_en' : '';
+  const topic = key.startsWith('impressum') ? 'impressum' : 'datenschutz';
+  return (
+    <>
+      <LocalizedRegion as="nav" className="section-nav" label={reviewUi.legalPages}>
+        <a href={`/admin/legal/impressum${englishSuffix}`} aria-current={key.startsWith('impressum') ? 'page' : undefined}><T value={ui.legal.imprint} /></a>
+        <a href={`/admin/legal/datenschutz${englishSuffix}`} aria-current={key.startsWith('datenschutz') ? 'page' : undefined}><T value={ui.legal.privacyNotice} /></a>
+      </LocalizedRegion>
+      <Inline as="nav" className="inline-actions" aria-label={title}>
+        <a href={`/admin/legal/${topic}`}><T value={ui.legal.germanVersion} /></a>
+        <a href={`/admin/legal/${topic}_en`}><T value={ui.legal.englishVersion} /></a>
+      </Inline>
+    </>
   );
 }
 

@@ -224,6 +224,18 @@ export function OutlineEditor({
       setSubmitError(true);
     }
   }
+  const workspaceContext = context ?? <p>{draftIdentity.owner || t(guidedCreation ? m.create : m.settings)}</p>;
+  const primaryAction =
+    view !== "review" ? (
+      <Button
+        type="button"
+        onClick={primary}
+        disabled={submitting || checking}
+      >
+        {t(constitutionId ? copy.impact : m.review)}
+        <ReaderIcon name="right" />
+      </Button>
+    ) : null;
   const step = view === "identity" ? 1 : view === "review" ? 3 : 2;
   return (
     <OutlineWorkspace
@@ -236,14 +248,7 @@ export function OutlineEditor({
         <StructureWorkspaceTemplate
           header={header}
           title={draftIdentity.title || title || t(m.newConstitution)}
-          context={
-            context ?? (
-              <p>
-                {draftIdentity.owner ||
-                  t(guidedCreation ? m.create : m.settings)}
-              </p>
-            )
-          }
+          context={workspaceContext}
           navigation={navigation}
           tabs={constitutionTasks}
           active={view}
@@ -251,18 +256,7 @@ export function OutlineEditor({
           status={
             <OutlineDraftStatus creation={guidedCreation} dirty={dirty} />
           }
-          primary={
-            view !== "review" ? (
-              <Button
-                type="button"
-                onClick={primary}
-                disabled={submitting || checking}
-              >
-                {t(constitutionId ? copy.impact : m.review)}
-                <ReaderIcon name="right" />
-              </Button>
-            ) : null
-          }
+          primary={primaryAction}
         >
           {notices}
           {guidedCreation ? <CreationSteps step={step} /> : null}

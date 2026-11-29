@@ -22,6 +22,36 @@ export function historyHref(
   return `${owner}/constitutions/${encodeURIComponent(constitutionId)}${query.size ? "?" + query : ""}`;
 }
 
+function findViewerVersion(
+  constitution: ConstitutionSummary,
+  id: string,
+  aliases: Record<string, string>,
+) {
+  return constitution.versions.find(
+    (version) => id === version.id || id === snapshotVersionId(version) || aliases[id] === version.id,
+  );
+}
+
+function viewedComparison(
+  href: string,
+  url: URL,
+  constitution: ConstitutionSummary,
+  aliases: Record<string, string>,
+): ViewerLocation | null {
+  const fromId = url.searchParams.get("from") ?? "";
+  const toId = url.searchParams.get("to") ?? "";
+  const from = findViewerVersion(constitution, fromId, aliases);
+  const to = findViewerVersion(constitution, toId, aliases);
+  if (!from || !to || from.id === to.id) return null;
+  return {
+    kind: "comparison",
+    href,
+    from: fromId,
+    to: toId,
+    label: `${from.versionLabel} → ${to.versionLabel}`,
+  };
+}
+
 /** Accept only local destinations belonging to this constitution's published viewers. */
 export function parseViewerLocation(
   value: string | undefined,
@@ -51,10 +81,7 @@ export function parseViewerLocation(
       const id = url.pathname.startsWith(owner + "/versions/")
         ? url.pathname.slice((owner + "/versions/").length)
         : "";
-      const version = constitution.versions.find(
-        (v) =>
-          id === v.id || id === snapshotVersionId(v) || aliases[id] === v.id,
-      );
+      const version = findViewerVersion(constitution, id, aliases);
       return version
         ? { kind: "version", href: item.href, label: version.versionLabel, id }
         : null;
@@ -79,28 +106,7 @@ export function parseViewerLocation(
     )
       return item;
     if (item.kind === "comparison" && url.pathname === `${owner}/compare`) {
-      const fromId = url.searchParams.get("from") ?? "",
-        toId = url.searchParams.get("to") ?? "";
-      const from = constitution.versions.find(
-        (v) =>
-          v.id === fromId ||
-          snapshotVersionId(v) === fromId ||
-          aliases[fromId] === v.id,
-      );
-      const to = constitution.versions.find(
-        (v) =>
-          v.id === toId ||
-          snapshotVersionId(v) === toId ||
-          aliases[toId] === v.id,
-      );
-      if (from && to && from.id !== to.id)
-        return {
-          kind: "comparison",
-          href: item.href,
-          from: fromId,
-          to: toId,
-          label: `${from.versionLabel} → ${to.versionLabel}`,
-        };
+      return viewedComparison(item.href, url, constitution, aliases);
     }
   } catch {
     /* Malformed bookmarks do not grant or invent a reading context. */

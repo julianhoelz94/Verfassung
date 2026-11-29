@@ -10,7 +10,7 @@ import { Alert } from '../../components/ui';
 import { Stack } from '../../components/layout/Layout';
 import surfaceStyles from '../../components/surfaces.module.css';
 
-export async function DocumentLinks(props: {
+type DocumentLinksProps = {
   heading?: string;
   headingLevel?: 'h2' | 'h3' | 'h4';
   targetType: EditableDocumentTarget;
@@ -18,12 +18,11 @@ export async function DocumentLinks(props: {
   scopeRevisionId?: string | null;
   returnTo: string;
   canEdit: boolean;
-}) {
+};
+
+export async function DocumentLinks(props: DocumentLinksProps) {
   const locale = await currentLocale();
-  const user = await currentUser();
-  const canEdit = props.canEdit && !!user && canChangeDocumentLinks(user.roles, props.targetType);
-  const canCreate = canEdit && !!user && canManageDocuments(user.roles);
-  const authorization = isMaterialTarget(props.targetType) && (!user || !canReadDocuments(user.roles)) ? undefined : await requireSessionBearer();
+  const { canEdit, canCreate, authorization } = await documentLinkPermissions(props);
   const [linksResult, documentsResult, eventsResult, foldersResult] = await Promise.allSettled([
     listDocumentLinks(props.targetType, props.targetId, props.scopeRevisionId, authorization),
     canEdit ? listLibraryDocuments({ status: 'active', offset: 0, limit: 30, sort: 'title' }, authorization!) : Promise.resolve({ items: [], total: 0, offset: 0, limit: 30 }),
@@ -48,4 +47,12 @@ export async function DocumentLinks(props: {
       <T value={event.action === 'attach' ? ui.editor.documents.documentlinks.attached : ui.editor.documents.documentlinks.detached} /> · <a href={`/documents?documentId=${encodeURIComponent(event.documentId)}`}>{event.documentId}</a> · {new Date(event.occurredAt).toLocaleString(locale)}
     </li>)}</ol></details> : null}
   </Stack>;
+}
+
+async function documentLinkPermissions(props: DocumentLinksProps) {
+  const user = await currentUser();
+  const canEdit = props.canEdit && !!user && canChangeDocumentLinks(user.roles, props.targetType);
+  const canCreate = canEdit && !!user && canManageDocuments(user.roles);
+  const authorization = isMaterialTarget(props.targetType) && (!user || !canReadDocuments(user.roles)) ? undefined : await requireSessionBearer();
+  return { canEdit, canCreate, authorization };
 }

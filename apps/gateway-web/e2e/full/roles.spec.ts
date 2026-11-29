@@ -1,3 +1,4 @@
+import { firstPlainArticle, publishedVersions } from './published-versions';
 import { expect, test, type APIRequestContext, type Page } from '../fixtures/consent';
 import { signIn, signOut, startFromViewer } from './auth';
 
@@ -9,20 +10,8 @@ async function sessionDetails(page: Page) {
 }
 
 async function publishedVersion(request: APIRequestContext, requirePlainArticle = false): Promise<{ countryIso: string; versionId: string }> {
-  const countries = await (await request.get('/api/catalog/countries')).json();
-  for (const summary of countries) {
-    const country = await (await request.get(`/api/catalog/countries/${summary.isoCode}`)).json();
-    for (const constitution of country.constitutions ?? []) {
-      for (const version of constitution.versions ?? []) {
-        const versionId = version.currentVersionId ?? version.id;
-        if (!versionId) continue;
-        if (requirePlainArticle) {
-          const response = await request.get(`/api/content/versions/${versionId}/articles?includeBody=true`);
-          if (!response.ok() || !(await response.json()).some((article: { children?: unknown[] }) => !article.children?.length)) continue;
-        }
-        return { countryIso: summary.isoCode, versionId };
-      }
-    }
+  for await (const version of publishedVersions(request)) {
+    if (!requirePlainArticle || await firstPlainArticle(request, version.versionId)) return version;
   }
   throw new Error('No published constitution version available for role journey');
 }

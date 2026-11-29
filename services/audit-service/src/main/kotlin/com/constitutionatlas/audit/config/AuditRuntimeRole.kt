@@ -6,6 +6,7 @@ import org.flywaydb.core.api.callback.Event
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import java.sql.Connection
 
 @Configuration
 class AuditRuntimeRole {
@@ -13,7 +14,9 @@ class AuditRuntimeRole {
     fun auditRuntimeRoleCallback(
         @Value("\${AUDIT_RUNTIME_PASSWORD:}") password: String,
         @Value("\${spring.datasource.username:}") username: String,
+        @Value("\${AUDIT_RUNTIME_ROLE_PREPROVISIONED:false}") preprovisioned: Boolean,
     ): Callback {
+        require(!preprovisioned || username == "audit_runtime") { "A preprovisioned Audit connection must use audit_runtime" }
         require(username != "audit_runtime" || password.isNotBlank()) { "AUDIT_RUNTIME_PASSWORD is required for the audit runtime role" }
         return object : Callback {
             override fun supports(event: Event, context: Context?): Boolean = event == Event.BEFORE_MIGRATE && password.isNotBlank()
@@ -21,6 +24,10 @@ class AuditRuntimeRole {
             override fun getCallbackName(): String = "configure-audit-runtime-role"
             override fun handle(event: Event, context: Context?) {
                 val connection = requireNotNull(context).connection
+                if (preprovisioned) {
+                    verifyPreprovisionedRole(connection)
+                    return
+                }
                 connection.createStatement().use { statement ->
                     statement.execute("DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'audit_runtime') THEN CREATE ROLE audit_runtime NOLOGIN; END IF; END $$")
                 }
@@ -36,6 +43,21 @@ class AuditRuntimeRole {
                 connection.createStatement().use { statement ->
                     statement.execute("ALTER ROLE audit_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD $quoted")
                 }
+            }
+        }
+    }
+
+    private fun verifyPreprovisionedRole(connection: Connection) {
+        val sql = """
+            SELECT 1 FROM pg_roles r
+            WHERE r.rolname = 'audit_runtime' AND r.rolcanlogin
+              AND NOT (r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolinherit OR r.rolreplication OR r.rolbypassrls)
+              AND NOT EXISTS (SELECT 1 FROM pg_auth_members WHERE member = r.oid)
+              AND NOT EXISTS (SELECT 1 FROM pg_database WHERE datdba = r.oid)
+        """.trimIndent()
+        connection.createStatement().use { statement ->
+            statement.executeQuery(sql).use { result ->
+                check(result.next()) { "Provision the restricted audit_runtime login before migrating Audit" }
             }
         }
     }

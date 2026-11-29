@@ -13,6 +13,7 @@ After this change is merged into `main`, open **GitHub → Actions → Deploy �
 | --- | --- | --- |
 | `environment` | `test` | Selects the GitHub environment, its credentials, Coolify application and public domain |
 | `prepopulate` | `false` | Runs the existing `npm run prepopulate` after rollout, uploading, reviewing, publishing and reading back generated fixture content |
+| `migrate_test_postgres` | `false` | On the existing test site, stop writers, copy all nine PostgreSQL databases and verify the shared cluster before starting the release |
 | `prepopulate_profile` | `compact` | Chooses `compact`, `extended` or `scale` when prepopulate is enabled |
 
 GitHub loads the workflow stored in the selected tag. Use a new published release whose commit includes the fixture profile selector; merging this change into `main` does not update an older tag's workflow or fixture script. Do not move or recreate an existing published tag automatically. Publishing a release alone does not trigger deployment.
@@ -38,15 +39,26 @@ Only the deployment job joins Tailscale, using an ephemeral OIDC identity. It va
 
 The Ubuntu host is `coolify`, running **AMD64**, with 8 vCPUs, 16 GB RAM and 320 GB storage. Keep existing tailnet permissions. Only TCP 80 and 443 are public; dashboard/API and ordinary SSH use Tailscale. See the [server guide](Coolify-Server-Setup).
 
-1. **Prepare Coolify.** Keep project **Constitution Atlas** with environments named exactly `test` and `prod`, the running Traefik proxy and public DNS. Under **Shared Variables → Environment wide**, choose the project's `test` environment and save the five values below. Repeat with separate secrets for `prod` before its first deployment. Ensure the host management user can pull the GHCR packages; private packages need the registry login described in [server-guide step 10](Coolify-Server-Setup#10-prepare-image-pulls-if-ghcr-images-are-private).
+1. **Prepare Coolify.** Keep project **Constitution Atlas** with environments named exactly `test` and `prod`, the running Traefik proxy and public DNS. Under **Shared Variables → Environment wide**, choose the project's `test` environment and save the values below. For an existing test site, use the database migration input. Existing production installations follow the manual restore procedure. Repeat with separate secrets for `prod` before its first deployment. Ensure the host management user can pull the GHCR packages; private packages need the registry login described in [server-guide step 10](Coolify-Server-Setup#10-prepare-image-pulls-if-ghcr-images-are-private).
 2. **Prepare GitHub.** Add the [environment variables and secrets](#github-environments-and-tailscale-identity) to GitHub environments `test` and `prod`. Copy the project and server UUIDs from Coolify. No application UUID or manually created application is required.
 3. **Deploy a published release manually.** Open **Actions → Deploy → Run workflow**, select the published release tag under **Use workflow from**, select `test`, and leave `prepopulate` unchecked. CD waits for the release commit's CI compilation to pass, then creates `constitution-atlas-test`, connects the shared values, sets `https://tst.verfassungen.julianhoelz.de:80` on `edge-proxy`, and deploys. Open the public HTTPS site and complete first-run setup. Use `prod` later for `constitution-atlas-prod` and its production domain.
+
+### Migrate the existing test site during deployment
+
+Select the new published release tag, `environment=test`, `migrate_test_postgres=true` and `prepopulate=false`. Keep a current host backup and allow a maintenance window. The database copy temporarily takes the test site offline. The host needs room for the destination cluster and a scratch copy of the largest legacy database.
+
+The workflow first checks the Coolify application, last deployment and its nine named storage volumes. It creates any missing test database-owner credentials in Coolify. After it confirms the old application has stopped, it deploys a temporary Compose definition to that same application. The copy process checks for clean PostgreSQL 16 shutdowns, mounts each source read-only, starts a private copy and restores the tables under their new owners. It verifies table counts, Flyway history and Audit permissions before recording completion in the shared database cluster. The application then starts from the release images and checks the recorded setup state.
+
+If the copy fails, keep the old volumes and the shared volume. Inspect the failed deployment and rerun the same release with the migration input to resume from verified database copies. Keep both sets of volumes through your backup retention period. Once the shared cluster accepts application writes, switching back to the old containers requires reconciling intervening changes. Subsequent test releases use the normal deploy input.
+
+A fresh installation uses a Coolify-managed `postgres-data` volume scoped to its application. For an existing production installation, perform the verified manual restore before deploying the new release. [Existing-site database cutover](https://github.com/julianhoelz94/Verfassung/blob/main/docs/operations/shared-postgres-cutover.md)
 
 Required **Coolify environment-wide shared variables**:
 
 | Name | Example or generation command | Purpose |
 | --- | --- | --- |
-| `POSTGRES_PASSWORD` | `openssl rand -hex 32` | Strong database password; keep stable across deployments |
+| `POSTGRES_PASSWORD` | `openssl rand -hex 32` | Stable shared-cluster administrator password used for bootstrap |
+| `CATALOG_DB_PASSWORD`, `CONTENT_DB_PASSWORD`, `AMENDMENT_DB_PASSWORD`, `IDENTITY_DB_PASSWORD`, `EDITOR_DB_PASSWORD`, `AUDIT_DB_PASSWORD`, `DOCUMENT_DB_PASSWORD`, `INGESTION_DB_PASSWORD`, `SEARCH_DB_PASSWORD` | Run `openssl rand -hex 32` separately for each | Independent stable owner password for each service database |
 | `AUDIT_RUNTIME_PASSWORD` | `openssl rand -hex 32` | Separate restricted Audit runtime identity; Flyway uses the database owner. Add this shared variable before deploying this revision. |
 | `IDENTITY_MFA_ENCRYPTION_KEY` | `openssl rand -base64 32` | Stable 32-byte Base64 key for persisted MFA credentials |
 | `PROD_ADMIN_EMAIL` | Your real administrator email address | First administrator; both environments use this exact name |
@@ -69,7 +81,7 @@ The runtime definition preserves the canonical services' other configuration, in
 
 Bootstrap administrator credentials belong in Coolify; they are not required in GitHub for an ordinary deployment. Changing `PROD_ADMIN_PASSWORD` after initial account creation does not reset the persisted user's password; change it through the site's account/recovery flow. The Coolify dashboard's own login password is separate and never needed by CD.
 
-`docker-compose.coolify.yml` contains only image references and internal networking, with no host port publications or checkout bind mounts. Each database retains its named volume in the Coolify application's Compose project. No `backup-service` or backup image runs on this host: backup is provided at host level. CD does not create a pre-deployment backup, restore data or reverse migrations. Host backup and restore consistency are operator responsibilities.
+`docker-compose.coolify.yml` contains only image references and internal networking, with no host port publications or checkout bind mounts. The single `postgres` container hosts nine databases on the application's managed `postgres-data` volume. Before applications start, `postgres-bootstrap` provisions the service-specific owners, databases and Audit runtime login. Each service's connection pool keeps one idle connection and can grow to eight connections. With one replica per service, this allows up to 72 pooled connections across the nine databases. Recheck the PostgreSQL connection budget before increasing replica or pool counts. Keep database credentials stable. Coordinate database role password changes with the matching Coolify variables before redeploying. No `backup-service` or backup image runs on this host: backup is provided at host level. CD uses the verified copy during the explicit test cutover. The host operator owns independent backups and rollback. Host backup and restore consistency are operator responsibilities.
 
 The manual deployment workflow generates three independent internal ingestion credentials for each deployment and supplies the same values to Identity and Ingestion. With demo seeding still disabled, Identity registers only `ingestion:publish`, `audit:append` and `search:reindex`, each on its own deployment-managed token. Values are not written to the release manifest or logs. A later deployment rotates these credentials; the same configured values remain valid across a container restart and renew their 90-day lifetime. Deploy at least every 90 days or renew the managed credentials before expiry. Do not replace these entries with an account MCP key or a general automation token. A standalone production deployment must supply three distinct random URL-safe secrets (at least 43 characters) as `INGESTION_PUBLISH_TOKEN`, `INGESTION_AUDIT_TOKEN`, and `INGESTION_SEARCH_TOKEN`, and enable `INGESTION_MANAGED_CREDENTIALS=true` on Identity.
 
@@ -77,7 +89,7 @@ The same workflow generates a separate `EDITOR_SERVICE_TOKEN` for Identity and E
 
 CD also generates an independent `IDENTITY_AUDIT_TOKEN`, passes it to Identity as `AUDIT_API_BEARER` and enables `IDENTITY_MANAGED_AUDIT_CREDENTIAL`. It grants only `audit:append`, so login/setup audit delivery does not rely on a human session or Editor credential. Standalone installations can enable `IDENTITY_MANAGED_AUDIT_CREDENTIAL=true` and supply their own independent `AUDIT_API_BEARER`. The same rotation and expiry rules apply.
 
-Keep runtime wiring in `docker-compose.yml`, then regenerate the deployment file with:
+Keep runtime wiring in `docker-compose.yml`, then regenerate both deployment files with:
 
 ```bash
 python3 -m venv /tmp/atlas-cd-tools
@@ -85,7 +97,7 @@ python3 -m venv /tmp/atlas-cd-tools
 /tmp/atlas-cd-tools/bin/python scripts/cd/render_compose.py
 ```
 
-Normal CI checks this generated file for drift.
+CI checks both the application and database migration Compose files for drift.
 
 ## HTTPS with Let's Encrypt
 

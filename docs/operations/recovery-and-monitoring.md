@@ -14,11 +14,16 @@ the backup manifest, report or tracker.
 
 For a consistent cross-service recovery point, stop incoming traffic and all
 application writers, including background delivery, before dumping. Keep databases
-running. Run `backup-service` with `BACKUP_WRITER_POLICY=quiesced`; this records the
+running. In Coolify, protect the Coolify-managed `postgres-data` volume for the selected
+application with a PostgreSQL-consistent host backup and retain the nine owner
+passwords. Logical dumps can be taken one database at a time from the shared
+`postgres` container. The [existing-site cutover](shared-postgres-cutover.md)
+describes logical restore under each service owner and verification before serving.
+In the local/CI stack, run `backup-service` with `BACKUP_WRITER_POLICY=quiesced`; this records the
 operator's procedure but does not stop writers. Ordinary runs are labeled `online`
 and remain independent per-database snapshots.
 
-New backups include UTC metadata in `backup.meta` and `SHA256SUMS` for all nine
+Backups from the local/CI `backup-service` include UTC metadata in `backup.meta` and `SHA256SUMS` for all nine
 dumps. `INCOMPLETE` remains until everything succeeds. Restore checks the expected
 files before its first database write. Checksums detect changed bytes, not valid
 SQL or cross-service consistency. Legacy backups without manifests are accepted
@@ -27,8 +32,9 @@ with a warning and need their original completion evidence.
 Stop writers throughout restore. If SQL or connectivity fails partway, leave
 applications stopped, correct the cause and rerun the complete restore from the
 original verified backup. Never resume a partially restored installation.
-On a fresh host, restore creates a non-login `audit_runtime` role for stored grants.
-Audit's owner-authenticated Flyway startup sets its password; the application
+On the local/CI stack, restore creates a non-login `audit_runtime` role for stored
+grants and the Audit Flyway callback configures its login. In Coolify,
+`postgres-bootstrap` configures the login before restore. The application
 connection has INSERT/SELECT permissions. Existing UPDATE/DELETE no-op rules
 remain; runtime destructive schema/table operations are denied.
 

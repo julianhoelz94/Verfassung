@@ -9,8 +9,8 @@ rule are LGPLv3. Newer releases examined during setup had a source-available
 license despite LGPL package metadata; review the distributed license when
 upgrading. No analyzer code is copied into application bundles.
 
-The limit is **20 per function**: 20 passes, 21 fails unless the function is an
-existing, reviewed baseline exception. Cognitive complexity measures control-flow
+The limit is **15 per function**. A score of 15 passes. A score of 16 or higher
+fails unless the function has a reviewed baseline exception. Cognitive complexity measures control-flow
 and nesting difficulty, not runtime cost or overall design quality. Kotlin and
 TypeScript scores use different implementations and are not directly comparable.
 Kotlin reports list over-limit functions. The TypeScript JSON report includes
@@ -25,27 +25,24 @@ Classes, objects, and top-level functions in one file share its budget.
 This follows detekt's named-function metric; constructor/property initializers
 and property accessors outside those functions are not scored separately.
 
-After Batches 1–9, based on `main` at `f927cad`, all scanned Kotlin and
-TypeScript/JavaScript functions, including tests and fixtures, meet 20. All Kotlin
-files meet 100. Both reviewed function baselines and the Kotlin file baseline are
-empty: no production, test or fixture exceptions remain.
+Batches 1–9 brought all scanned functions within the former limit of 20.
+The [inventory at adoption](cognitive-complexity-inventory.md) records the 100
+functions refactored to meet the current limit of 15, including tests and fixtures.
+Both reviewed function baselines and the Kotlin file baseline are empty.
 
-Amendment references, linking and diff matching now join content persistence,
-Catalog/outline, editor publishing/replay, ingestion and shared diffing under both
-budgets. Import staging, migration preparation and setup validation/creation use
-documented helpers under the same limits. Reader/rendering, translation,
-comparison, account/workspace, proxy/rate-limit and MCP logging helpers follow the
-same function budget. Mock API routes, fixture prepopulation/scenarios and browser
-test helpers use documented responsibilities while preserving their HTTP/state,
-request ordering, registrations and assertions. Baseline identities retain full
-source paths; similarly named future files receive no exemptions.
+Those batches covered amendment references, linking and diff matching, content
+persistence, catalog outlines, editor publishing and replay, ingestion, and shared
+diffing. They also covered import staging, migration preparation, setup,
+reader/rendering, translation, comparison, account/workspace, proxy/rate-limit,
+MCP logging, mock API routes, fixtures and browser test helpers. Baseline
+identities retain full source paths so similarly named files receive no exemptions.
 
 Extracting helpers within one file does not remove their control flow from this
 budget. Reducing nesting can still legitimately lower the total. When a file
 carries several responsibilities, move cohesive behavior to
 named domain classes or modules, for example a translation request factory or
 response parser. Utility files have the same budget; gathering unrelated helpers
-in one shared file would create another hotspot. The function limit remains 20.
+in one shared file would create another hotspot.
 
 ## Scope and reports
 
@@ -61,10 +58,8 @@ debt. Kotlin's `all.html` / `all.xml` show all over-limit functions and files;
 TypeScript's `summary.md` distinguishes baseline exceptions from new violations;
 `summary.json` includes all analyzed function scores.
 
-There are no construction exemptions. `EditorPage` and its command handler
-now meet the function budget, and their baseline entries are removed. Editor
-publishing and replay meet both Kotlin budgets. All future editor changes follow
-the same gates as the rest of the repository.
+The same limits apply to editor code, including `EditorPage`, its command
+handler, publishing and replay.
 
 ## Run locally
 
@@ -106,7 +101,7 @@ with reviewed maximum scores in `config/detekt/cognitive-complexity-scores.json`
 The native baseline accepts existing declarations; the score check rejects a
 function whose current score exceeds its reviewed maximum, including body changes
 that the native baseline alone would suppress. New unbaselined functions above
-20 also fail. Ambiguous overloaded findings fail for explicit review.
+15 also fail. Ambiguous overloaded findings fail for explicit review.
 
 The same baseline records file maxima. A new file above 100 fails; an existing
 over-budget file may retain or reduce its reviewed score, but an increase fails

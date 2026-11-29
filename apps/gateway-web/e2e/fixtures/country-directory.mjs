@@ -25,13 +25,10 @@ export function countryDirectoryFixtures(country) {
     [former.id, { jurisdiction: former, ancestors: [root], children: [], constitutions: [provincial] }],
     [city.id, { jurisdiction: city, ancestors: [root, region], children: [], constitutions: [municipal] }],
   ]);
-  const versions = new Map();
-  for (const [owner, constitutions] of [[null, [national]], [region.id, [regional, historic]], [former.id, [provincial]], [city.id, [municipal]]]) {
-    for (const constitution of constitutions) for (const value of constitution.versions) {
-      if (value.id === privateVersion.id) continue;
-      versions.set(value.id, { ...value, constitutionId: constitution.id, jurisdictionId: owner, countryCode: owner ? null : 'DE', publicationStatus: 'published' });
-    }
-  }
+  const versions = publicVersionIndex([
+    [null, [national]], [region.id, [regional, historic]],
+    [former.id, [provincial]], [city.id, [municipal]],
+  ], privateVersion.id);
   let wikiSequence = 1;
   const wikiRecords = new Map();
   const wikiId = () => '07900000-0000-4000-8000-' + String(wikiSequence++).padStart(12, '0');
@@ -77,9 +74,7 @@ export function countryDirectoryFixtures(country) {
         return { status: 200, body: next };
       }
       if (method === 'POST' && action === 'publish') {
-        if (!latest || payload.revisionId !== latest.id) return { status: 409, body: { error: 'wiki_revision_conflict' } };
-        latest.publishedAt = '2026-01-02T00:00:00Z'; record.published = latest;
-        return { status: 200, body: latest };
+        return publishWikiRevision(record, latest, payload);
       }
       return { status: 405, body: { error: 'Method not allowed' } };
     },
@@ -88,7 +83,9 @@ export function countryDirectoryFixtures(country) {
       const jurisdictionMatch = /^\/api\/catalog\/jurisdictions\/([^/]+)$/.exec(pathname);
       if (jurisdictionMatch && regions.has(jurisdictionMatch[1])) return { status: unavailable.includes(jurisdictionMatch[1]) ? 503 : 200, body: regions.get(jurisdictionMatch[1]) };
       const versionMatch = /^\/api\/catalog\/versions\/([^/]+)(\/settings|\/outline|\/reader-settings)?$/.exec(pathname);
-      if (versionMatch && versions.has(versionMatch[1])) return { status: 200, body: versionMatch[2] === '/settings' ? { settingsRevisionId: null, outline: country.constitutions[0].contentOutline } : versionMatch[2] ? country.constitutions[0].contentOutline : versions.get(versionMatch[1]) };
+      if (versionMatch && versions.has(versionMatch[1])) {
+        return { status: 200, body: catalogVersionBody(versions.get(versionMatch[1]), versionMatch[2], country.constitutions[0].contentOutline) };
+      }
       const unitsMatch = /^\/api\/content\/versions\/([^/]+)\/units(?:\/(.+))?$/.exec(pathname);
       if (unitsMatch && versions.has(unitsMatch[1])) {
         const items = units(versions.get(unitsMatch[1]));
@@ -96,9 +93,41 @@ export function countryDirectoryFixtures(country) {
       }
       const eventsMatch = /^\/api\/catalog\/constitutions\/([^/]+)\/lifecycle-events$/.exec(pathname);
       if (eventsMatch && lifecycle.has(eventsMatch[1])) return { status: 200, body: lifecycle.get(eventsMatch[1]) };
-      const registerMatch = /^\/api\/amendment\/constitutions\/([^/]+)\/amendment-register$/.exec(pathname);
-      if (registerMatch && (lifecycle.has(registerMatch[1]) || country.constitutions.some(constitution => constitution.id === registerMatch[1]))) return { status: 200, body: { constitutionId: registerMatch[1], items: [], total: 0, offset: 0, limit: 20 } };
-      return undefined;
+      return amendmentRegisterResponse(pathname, lifecycle, country);
     },
   };
+}
+
+function publicVersionIndex(owners, privateVersionId) {
+  const versions = new Map();
+  for (const [owner, constitutions] of owners) {
+    for (const constitution of constitutions) {
+      for (const value of constitution.versions) {
+        if (value.id === privateVersionId) continue;
+        versions.set(value.id, {
+          ...value, constitutionId: constitution.id, jurisdictionId: owner,
+          countryCode: owner ? null : 'DE', publicationStatus: 'published',
+        });
+      }
+    }
+  }
+  return versions;
+}
+
+function catalogVersionBody(version, section, outline) {
+  if (section === '/settings') return { settingsRevisionId: null, outline };
+  return section ? outline : version;
+}
+
+function publishWikiRevision(record, latest, payload) {
+  if (!latest || payload.revisionId !== latest.id) return { status: 409, body: { error: 'wiki_revision_conflict' } };
+  latest.publishedAt = '2026-01-02T00:00:00Z';
+  record.published = latest;
+  return { status: 200, body: latest };
+}
+
+function amendmentRegisterResponse(pathname, lifecycle, country) {
+  const registerMatch = /^\/api\/amendment\/constitutions\/([^/]+)\/amendment-register$/.exec(pathname);
+  if (registerMatch && (lifecycle.has(registerMatch[1]) || country.constitutions.some(constitution => constitution.id === registerMatch[1]))) return { status: 200, body: { constitutionId: registerMatch[1], items: [], total: 0, offset: 0, limit: 20 } };
+  return undefined;
 }

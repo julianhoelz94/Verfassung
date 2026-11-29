@@ -17,14 +17,19 @@ export function orderedTargets(roots: Pick<ArticleSummary, 'id' | 'logicalId' | 
   return result;
 }
 
+function entryText(entry: OrderedEntry): string {
+  if (entry.type === 'text' && entry.text != null) return entry.text;
+  if (entry.type === 'child' && entry.node) return orderedText(entry.node.content);
+  throw new Error('Invalid ordered content entry');
+}
+
 /** Adjacent text concatenates exactly; child boundaries supply only missing whitespace. */
 export function orderedText(entries: OrderedEntry[]): string {
   let text = '';
   let previousChild = false;
   for (const entry of entries) {
     const child = entry.type === 'child';
-    const part = entry.type === 'text' && entry.text != null ? entry.text : child && entry.node ? orderedText(entry.node.content) : null;
-    if (part == null) throw new Error('Invalid ordered content entry');
+    const part = entryText(entry);
     const breaks = entry.type === 'text' ? '\n'.repeat(entry.lineBreaksBefore ?? 0) : '';
     if (!part && !breaks) continue;
     text += breaks + (text && !breaks && (child || previousChild) && !/\s$/u.test(text) && !/^\s/u.test(part) ? ' ' : '') + part;

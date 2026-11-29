@@ -159,12 +159,16 @@ export function reviewFixtures(germany) {
     return proposal;
   }
 
+  async function configureImport(req, readBody) {
+    const state = await readBody(req);
+    job.versionId = state.prepared ? REVIEW_CURRENT : null;
+    job.status = state.status ?? 'pending_review';
+    return job;
+  }
+
   return { country, corrections, async response(req, method, pathname, readBody) {
     if (method === 'POST' && pathname === '/__sprint59_import') {
-      const state = await readBody(req);
-      job.versionId = state.prepared ? REVIEW_CURRENT : null;
-      job.status = state.status ?? 'pending_review';
-      return job;
+      return configureImport(req, readBody);
     }
     if (method === 'POST' && pathname === '/__sprint59_setup') return configureSetup(req, readBody);
     if (method === 'GET') return readReview(req, pathname);

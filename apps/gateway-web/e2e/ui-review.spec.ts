@@ -122,9 +122,7 @@ async function assertReviewControls(page: Page, route: ReviewRoute, locale: stri
   if (route.entry === '/import/setup/[proposalId]') await expect(page.getByText(locale === 'en' ? 'Your confirmation is required' : 'Ihre Bestätigung ist erforderlich', { exact: true }).filter({ visible: true })).toBeVisible();
   if (route.entry === '/editor/lifecycle/[constitutionId]') await expect(page.getByRole('radio', { name: locale === 'en' ? /Whole constitution/ : /Gesamte Verfassung/ })).toBeChecked();
   if (route.entry === '/setup') {
-    await expect(page.getByRole('button', { name: locale === 'en' ? 'Finish setup and open the site' : 'Einrichtung abschließen und Website öffnen' })).toBeDisabled();
-    await expect(page.getByRole('button', { name: locale === 'en' ? 'Account menu' : 'Kontomenü' })).toBeVisible();
-    await expect(page.locator('.nav-primary a')).toHaveCount(0);
+    await assertSetupControls(page, locale);
   }
   if (route.entry === 'import-new-structure') await expect(page.locator('#proposalFile')).toBeVisible();
   if (route.entry === 'editor-active-correction') await expect(page.getByRole('button', { name: locale === 'en' ? 'Save draft' : 'Entwurf speichern', exact: true })).toBeVisible();
@@ -149,4 +147,10 @@ async function captureReviewSnapshot(page: Page, route: ReviewRoute, locale: str
     if (route.entry === 'editor-active-correction') await page.screenshot({ path: info.outputPath(`review-${name}-${locale}-${width}.png`), fullPage: true, animations: 'disabled' });
     await expect.soft(page).toHaveScreenshot(`review-${name}-${locale}-${width}.png`, { fullPage: true, timeout: 15_000 });
   }
+}
+
+async function assertSetupControls(page: Page, locale: string) {
+  await expect(page.getByRole('button', { name: locale === 'en' ? 'Finish setup and open the site' : 'Einrichtung abschließen und Website öffnen' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: locale === 'en' ? 'Account menu' : 'Kontomenü' })).toBeVisible();
+  await expect(page.locator('.nav-primary a')).toHaveCount(0);
 }

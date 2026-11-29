@@ -49,6 +49,15 @@ async function loadConstitutions(): Promise<ConstitutionSummary[]> {
   }
 }
 
+async function loadSelectedAmendments(constitution: ConstitutionSummary | undefined, sessionToken: string | undefined): Promise<Amendment[]> {
+  if (!constitution || !sessionToken) return [];
+  try {
+    return (await listConstitutionAmendments(constitution.id, { status: 'all', authorization: `Bearer ${sessionToken}` })) ?? [];
+  } catch {
+    return [];
+  }
+}
+
 export default async function AmendmentsPage(props: AmendmentsPageProps) {
   const searchParams = await props.searchParams;
   const user = await currentUser();
@@ -68,18 +77,7 @@ export default async function AmendmentsPage(props: AmendmentsPageProps) {
   const selectedConstitution =
     constitutions.find((constitution) => constitution.id === searchParams.constitutionId) ?? constitutions[0];
   const sessionToken = (await cookies()).get(SESSION_COOKIE)?.value;
-  let amendments: Amendment[] = [];
-  if (selectedConstitution && sessionToken) {
-    try {
-      amendments =
-        (await listConstitutionAmendments(selectedConstitution.id, {
-          status: 'all',
-          authorization: `Bearer ${sessionToken}`,
-        })) ?? [];
-    } catch {
-      amendments = [];
-    }
-  }
+  const amendments = await loadSelectedAmendments(selectedConstitution, sessionToken);
 
   const errorMessage = amendmentErrorMessage(searchParams.error, await currentLocale());
   const visibleAmendments = searchParams.review === 'needs_review'

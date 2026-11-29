@@ -107,6 +107,13 @@ export function SetupProposalReview({
   }
   const layers = explicitLayers(kinds, true),
     sample = previewRoots(proposal.payload.sampleRoots);
+  const primaryAction =
+    view !== "review" && (editable || recoverable) ? (
+      <Button type="button" onClick={() => setView("review")}>
+        {t(m.review)}
+        <ReaderIcon name="right" />
+      </Button>
+    ) : null;
   return (
     <OutlineWorkspace
       layers={layers}
@@ -136,14 +143,7 @@ export function SetupProposalReview({
               </span>
             </>
           }
-          primary={
-            view !== "review" && (editable || recoverable) ? (
-              <Button type="button" onClick={() => setView("review")}>
-                {t(m.review)}
-                <ReaderIcon name="right" />
-              </Button>
-            ) : null
-          }
+          primary={primaryAction}
         >
           {error || failed ? (
             <Alert tone="error">{t(proposalError(error))}</Alert>

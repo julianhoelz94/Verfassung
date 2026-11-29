@@ -32,6 +32,24 @@ type Props = {
   inboxReturnTo?: string;
 };
 
+function evidencePermissions(roles: string[], session: DraftPreview['session'], userId: string) {
+  const admin = roles.includes('admin');
+  const canEdit = (admin || roles.includes('editor')) && session.actorId === userId && session.status === 'open';
+  const canReview = (admin || roles.includes('reviewer')) && (admin || session.actorId !== userId) && session.status === 'reviewing';
+  const canPublish = (admin || roles.includes('publisher')) && session.status === 'approved';
+  return { canEdit, canReview, canPublish };
+}
+
+function evidenceSaveError(key: string) {
+  switch (key) {
+    case 'stale_source_evidence': return copy.stale;
+    case 'source_evidence_invalid': return copy.invalid;
+    case 'forbidden': return ui.errors.forbidden;
+    case 'sign_in': return ui.errors.signIn;
+    default: return copy.saveFailed;
+  }
+}
+
 export function SourceEvidenceWorkspace({ preview, publishedEvidence, userId, roles, sourceHref, publishedHref, error, documentsPanel, inboxReturnTo }: Props) {
   const router = useRouter();
   const t = useTranslation();
@@ -54,10 +72,7 @@ export function SourceEvidenceWorkspace({ preview, publishedEvidence, userId, ro
     return () => window.removeEventListener('beforeunload', guard);
   }, [dirty]);
   const session = preview.session;
-  const admin = roles.includes('admin');
-  const canEdit = (admin || roles.includes('editor')) && session.actorId === userId && session.status === 'open';
-  const canReview = (admin || roles.includes('reviewer')) && (admin || session.actorId !== userId) && session.status === 'reviewing';
-  const canPublish = (admin || roles.includes('publisher')) && session.status === 'approved';
+  const { canEdit, canReview, canPublish } = evidencePermissions(roles, session, userId);
   const fields = <>
     <input type="hidden" name="sessionId" value={session.id} />
     <input type="hidden" name="versionId" value={session.versionId} />
@@ -73,7 +88,7 @@ export function SourceEvidenceWorkspace({ preview, publishedEvidence, userId, ro
       const response = await fetch('/editor/command', { method: 'POST', body: new FormData(event.currentTarget), headers: { accept: 'application/json' } });
       const result = await response.json();
       if (!response.ok) {
-        setSaveError(t(result.key === 'stale_source_evidence' ? copy.stale : result.key === 'source_evidence_invalid' ? copy.invalid : result.key === 'forbidden' ? ui.errors.forbidden : result.key === 'sign_in' ? ui.errors.signIn : copy.saveFailed));
+        setSaveError(t(evidenceSaveError(result.key)));
         return;
       }
       setExpectedRevision(result.sourceEvidenceRevisions[0].revision);
@@ -90,7 +105,7 @@ export function SourceEvidenceWorkspace({ preview, publishedEvidence, userId, ro
     meta={<WorkflowSteps status={session.status} />}
     context={documentsPanel}
   >
-    {(publishedHref || sourceHref) ? <p><a className="btn" href={publishedHref ?? sourceHref}><T value={publishedHref ? copy.published : copy.source} /></a></p> : null}
+    {renderSourceLink(publishedHref, sourceHref)}
     {error || saveError ? <Alert tone="error">{saveError ?? error}</Alert> : null}
     {saved ? <Alert tone="success"><T value={copy.saved} /></Alert> : null}
     <p><T value={copy.explanation} /></p>
@@ -151,4 +166,8 @@ export function SourceEvidenceWorkspace({ preview, publishedEvidence, userId, ro
       </li>)}</ol>
     </section>
   </EditorDeskFrame>;
+}
+
+function renderSourceLink(publishedHref: string | undefined, sourceHref: string | undefined) {
+  return (publishedHref || sourceHref) ? <p><a className="btn" href={publishedHref ?? sourceHref}><T value={publishedHref ? copy.published : copy.source} /></a></p> : null;
 }

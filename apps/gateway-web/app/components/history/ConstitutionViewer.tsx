@@ -32,6 +32,16 @@ import {
 } from "../../../lib/reader-preferences";
 import styles from "./ConstitutionHistory.module.css";
 
+type ViewerPanel = "wiki" | "details" | "preferences";
+
+function panelLabel(panel: ViewerPanel, t: ReturnType<typeof useTranslation>) {
+  switch (panel) {
+    case "wiki": return "Wiki";
+    case "details": return t({ en: "Details", de: "Details" });
+    case "preferences": return t({ en: "Reading preferences", de: "Leseeinstellungen" });
+  }
+}
+
 /** Common document navigation for History and every record/comparison viewer. */
 export function ConstitutionViewer({
   breadcrumbs,
@@ -68,9 +78,12 @@ export function ConstitutionViewer({
     }
   }, [snapshot]);
   const contents = preferences.navigation;
-  const [panel, setPanel] = useState<"wiki" | "details" | "preferences" | null>(
+  const [panel, setPanel] = useState<ViewerPanel | null>(
     initialPanel ?? null,
   );
+  function togglePanel(next: ViewerPanel) {
+    setPanel(panel === next ? null : next);
+  }
   const surface = useRef<HTMLDivElement>(null),
     menu = useRef<HTMLDivElement>(null),
     nav = useRef<HTMLElement>(null);
@@ -146,7 +159,7 @@ export function ConstitutionViewer({
             data-viewer-trigger="wiki"
             aria-expanded={panel === "wiki"}
             aria-controls="constitution-wiki"
-            onClick={() => setPanel(panel === "wiki" ? null : "wiki")}
+            onClick={() => togglePanel("wiki")}
           >
             <ReaderIcon name="wiki" />
             Wiki
@@ -166,7 +179,7 @@ export function ConstitutionViewer({
             data-viewer-trigger="details"
             aria-expanded={panel === "details"}
             aria-controls="constitution-details"
-            onClick={() => setPanel(panel === "details" ? null : "details")}
+            onClick={() => togglePanel("details")}
           >
             <ReaderIcon name="details" />
             <span className={styles.detailLabel}>
@@ -183,7 +196,7 @@ export function ConstitutionViewer({
             aria-expanded={panel === "preferences"}
             aria-controls="constitution-preferences"
             onClick={() =>
-              setPanel(panel === "preferences" ? null : "preferences")
+              togglePanel("preferences")
             }
           >
             <ReaderIcon name="settings" />
@@ -194,13 +207,7 @@ export function ConstitutionViewer({
         <section
           className={`${styles.panel} ${panel === "preferences" ? styles.preferencePanel : ""}`}
           id={"constitution-" + panel}
-          aria-label={
-            panel === "wiki"
-              ? "Wiki"
-              : panel === "details"
-                ? t({ en: "Details", de: "Details" })
-                : t({ en: "Reading preferences", de: "Leseeinstellungen" })
-          }
+          aria-label={panelLabel(panel, t)}
         >
           <button
             className={styles.close}

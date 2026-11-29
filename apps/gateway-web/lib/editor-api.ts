@@ -180,6 +180,19 @@ async function editorWrite<T>(path: string, init: RequestInit, fallback: EditorE
   }
 }
 
+function editorConflictKey(code?: string): EditorErrorKey {
+  switch (code) {
+    case 'source_evidence_changes_required':
+    case 'stale_source_evidence':
+    case 'not_tip':
+    case 'not_editorial_tip':
+    case 'not_legal_tip':
+      return code;
+    default:
+      return 'not_ready';
+  }
+}
+
 async function throwIfNotOk(response: Response, fallback: EditorErrorKey): Promise<void> {
   if (response.ok) {
     return;
@@ -208,8 +221,7 @@ async function throwIfNotOk(response: Response, fallback: EditorErrorKey): Promi
   if(code==='FOOTNOTE_MARK_CARDINALITY')throw new EditorApiError('footnote_marks',code);
   if(code==='TEXT_LINE_BREAKS')throw new EditorApiError('text_line_breaks',code);
   if (response.status === 409) {
-    if (code === 'source_evidence_changes_required') throw new EditorApiError(code, code);
-    throw new EditorApiError(code === 'stale_source_evidence' || code === 'not_tip' || code === 'not_editorial_tip' || code === 'not_legal_tip' ? code : 'not_ready', code);
+    throw new EditorApiError(editorConflictKey(code), code);
   }
   if (response.status === 400) {
     throw new EditorApiError('invalid', code);

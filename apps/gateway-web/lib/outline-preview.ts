@@ -5,6 +5,15 @@ import { ui, type UiMessage } from "./messages";
 type Translate = (value: UiMessage) => string;
 const english: Translate = (value) => value.en;
 
+function placementLabel(placement: OutlineKind["labelPlacement"]): UiMessage {
+  switch (placement) {
+    case "superscript": return ui.outlinePreview.labelSuperscript;
+    case "inline": return ui.outlinePreview.labelInline;
+    case "after_title": return ui.outlinePreview.labelAfter;
+    default: return ui.outlinePreview.labelBefore;
+  }
+}
+
 /** Explains effective reader display and authored editor policy in fixed annotation order. */
 export function outlineUnitDetails(
   kind: OutlineKind,
@@ -23,14 +32,6 @@ export function outlineUnitDetails(
           ? labels.required
           : labels.optional,
     );
-  const placement =
-    effective.labelPlacement === "superscript"
-      ? details.labelSuperscript
-      : effective.labelPlacement === "inline"
-        ? details.labelInline
-        : effective.labelPlacement === "after_title"
-          ? details.labelAfter
-          : details.labelBefore;
   return [
     children.length
       ? t(details.structural).replace(
@@ -64,7 +65,7 @@ export function outlineUnitDetails(
       ),
     t(details.legalLabel).replace(
       "{label}",
-      t(effective.showLabel ? placement : ui.outlineDynamic.hidden),
+      t(effective.showLabel ? placementLabel(effective.labelPlacement) : ui.outlineDynamic.hidden),
     ),
     t(details.editorPolicies)
       .replace("{titles}", policy(kind.titlePolicy))

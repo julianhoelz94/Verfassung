@@ -319,15 +319,7 @@ export function useWikiWorkspace(props: Inputs) {
         kind === "save" ? props.saveAction : props.publishAction
       )(data);
       if (!result.ok) {
-        setError(
-          t(
-            result.error === "documents"
-              ? wikiUi.documentsError
-              : kind === "save"
-                ? wikiUi.saveError
-                : wikiUi.publishError,
-          ),
-        );
+        setError(t(commandError(result.error, kind)));
         return false;
       }
       setSaved(result.page);
@@ -433,4 +425,9 @@ function finishWikiCommand(form: HTMLFormElement) {
   for (const key of ["error", "saved", "published", "wikiStatus"])
     url.searchParams.delete(key);
   window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+}
+
+function commandError(error: string, kind: "save" | "publish") {
+  if (error === "documents") return wikiUi.documentsError;
+  return kind === "save" ? wikiUi.saveError : wikiUi.publishError;
 }

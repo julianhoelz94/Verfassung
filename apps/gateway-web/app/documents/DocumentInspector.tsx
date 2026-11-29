@@ -313,11 +313,28 @@ function InspectorContent({ document: selected, writable, createMode = false, ta
     return tagName ? `${label}: ${tagName}` : label;
   }
 
+  function renderArchiveControls() {
+    if (!selected) return null;
+    return <details className={styles.details}>
+      <summary>{text.archive}</summary>
+      <Stack gap="control">
+        <p className={styles.meta}>{text.archiveHelp}</p>
+        {archiveConfirm ? <>
+          <p>{text.confirmArchive}</p>
+          <Inline>
+            <Button type="button" disabled={pending} onClick={() => void command({ command: 'archive', documentId: selected.id })}>{text.archive}</Button>
+            <Button type="button" variant="ghost" onClick={() => setArchiveConfirm(false)}>{text.cancel}</Button>
+          </Inline>
+        </> : <Button type="button" variant="ghost" onClick={() => setArchiveConfirm(true)}>{text.archive}</Button>}
+      </Stack>
+    </details>;
+  }
+
   function renderEditableBibliography() {
     return <Stack as="form" gap="field" onSubmit={save} aria-busy={pending}><Stack as="fieldset" gap="field" disabled={pending} className={styles.formFields}>
       <Grid columns={3} variant="form">
       <Input id={`${idPrefix}-title`} label={text.title} required maxLength={500} value={title} onChange={event => setTitle(event.target.value)} />
-      <Input id={`${idPrefix}-key`} label={text.key} help={text.keyHelp} error={keyStatus === 'taken' ? text.taken : keyStatus === 'invalid' ? text.invalid : undefined} maxLength={128} pattern="[A-Za-z][A-Za-z0-9_:\-]{0,127}" value={citationKey} onChange={event => { const value = event.target.value; setCitationKey(value); setKeyStatus(!value ? '' : keyPattern.test(value) ? 'checking' : 'invalid'); }} />
+      <Input id={`${idPrefix}-key`} label={text.key} help={text.keyHelp} error={(keyStatus === 'taken' || keyStatus === 'invalid') ? text[keyStatus] : undefined} maxLength={128} pattern="[A-Za-z][A-Za-z0-9_:\-]{0,127}" value={citationKey} onChange={event => { const value = event.target.value; setCitationKey(value); setKeyStatus(!value ? '' : keyPattern.test(value) ? 'checking' : 'invalid'); }} />
       <Select id={`${idPrefix}-type`} label={text.type} value={bibliography.type ?? 'misc'} onChange={event => setBibliography(previous => ({ ...previous, type: event.target.value }))}>
         {!Object.hasOwn(itemTypes, bibliography.type ?? 'misc') ? <option value={bibliography.type}>{bibliography.type}</option> : null}
         {Object.entries(itemTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -325,7 +342,7 @@ function InspectorContent({ document: selected, writable, createMode = false, ta
       </Grid>
       <Inline gap="related">
         <Button type="button" variant="ghost" onClick={() => { const name = bibliography.authors?.[0]?.family || bibliography.authors?.[0]?.literal || 'Document'; const year = bibliography.issued?.match(/\d{4}/)?.[0] ?? ''; const shortTitle = title.split(/\s+/).slice(0, 3).join(''); const suggestion = `${name}${year}${shortTitle}`.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9_:-]/g, '').slice(0, 128); setCitationKey(/^[A-Za-z]/.test(suggestion) ? suggestion : `Document${suggestion}`.slice(0, 128)); setKeyStatus('checking'); }}>{text.suggest}</Button>
-        <span className={styles.meta} role="status">{keyStatus === 'checking' ? text.checking : keyStatus === 'available' ? text.available : keyStatus === 'unavailable' ? text.unavailable : ''}</span>
+        <span className={styles.meta} role="status">{(keyStatus === 'checking' || keyStatus === 'available' || keyStatus === 'unavailable') ? text[keyStatus] : ''}</span>
       </Inline>
 
       <Grid columns={2}><DocumentCreatorFields kind="authors" value={bibliography.authors ?? []} onChange={values => updateCreators('authors', values)} /><DocumentCreatorFields kind="editors" value={bibliography.editors ?? []} onChange={values => updateCreators('editors', values)} /></Grid>
@@ -342,7 +359,7 @@ function InspectorContent({ document: selected, writable, createMode = false, ta
         <Button type="button" onClick={() => setExtra(previous => [...previous, { name: '', value: '' }])}>{text.addField}</Button>
       </Stack></details>
       <Button variant="primary" disabled={pending || keyStatus === 'invalid' || keyStatus === 'taken'}>{pending ? text.saving : selected ? text.save : text.create}</Button>
-      {selected ? <details className={styles.details}><summary>{text.archive}</summary><Stack gap="control"><p className={styles.meta}>{text.archiveHelp}</p>{archiveConfirm ? <><p>{text.confirmArchive}</p><Inline><Button type="button" disabled={pending} onClick={() => void command({ command: 'archive', documentId: selected.id })}>{text.archive}</Button><Button type="button" variant="ghost" onClick={() => setArchiveConfirm(false)}>{text.cancel}</Button></Inline></> : <Button type="button" variant="ghost" onClick={() => setArchiveConfirm(true)}>{text.archive}</Button>}</Stack></details> : null}
+      {renderArchiveControls()}
     </Stack></Stack>;
   }
 
@@ -416,14 +433,15 @@ function InspectorContent({ document: selected, writable, createMode = false, ta
   }
 
   function renderHeading() {
+    const revisionLabel = selected ? <span className={styles.meta}>{text.revision} {selected.currentRevision}{selected.status === 'archived' ? ` · ${text.archived}` : ''}</span> : null;
     return <>
     {!embedded ? <Inline align="start" className={styles.heading}>
       <Stack gap="related">
         <h2>{selected?.revision.title ?? text.new}</h2>
-        {selected ? <span className={styles.meta}>{text.revision} {selected.currentRevision}{selected.status === 'archived' ? ` · ${text.archived}` : ''}</span> : null}
+        {revisionLabel}
       </Stack>
       <Button type="button" variant="ghost" onClick={onClose}>{text.close}</Button>
-    </Inline> : selected ? <span className={styles.meta}>{text.revision} {selected.currentRevision}{selected.status === 'archived' ? ` · ${text.archived}` : ''}</span> : null}
+    </Inline> : revisionLabel}
     {!writable ? <Badge>{text.readOnly}</Badge> : null}
     {selected?.citationKey ? <Inline gap="related"><code className={styles.key}>{selected.citationKey}</code><Button type="button" variant="ghost" onClick={() => { void navigator.clipboard?.writeText(selected.citationKey ?? '').then(() => setNotice(text.copied)).catch(() => setError(text.failed)); }}>{text.copy}</Button></Inline> : null}
     {error ? <Alert tone="error">{error}</Alert> : null}

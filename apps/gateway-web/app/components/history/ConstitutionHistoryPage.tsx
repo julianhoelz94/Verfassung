@@ -296,6 +296,40 @@ function historyHeading({
   );
 }
 
+function historyStats(
+  versions: HistoryState["versions"],
+  amendments: HistoryState["amendments"],
+  model: HistoryState["model"],
+  t: HistoryState["t"],
+) {
+  return (
+    <div className={styles.stats}>
+      <div>
+        <strong>
+          {versions[0]?.effectiveDate?.slice(0, 4) ?? "…"}—
+          {versions.at(-1)?.effectiveDate?.slice(0, 4) ?? "…"}
+        </strong>
+        <small>{t("Legal history", "Rechtsgeschichte")}</small>
+      </div>
+      <div>
+        <strong>{amendments?.length ?? "—"}</strong>
+        <small>{t("Amendments", "Änderungen")}</small>
+      </div>
+      <div>
+        <strong>{versions.length}</strong>
+        <small>
+          {t("Published versions", "Veröffentlichte Fassungen")}
+        </small>
+      </div>
+      {model.latestHref ? (
+        <a href={model.latestHref}>
+          {t("Read latest text", "Neuesten Text lesen")} →
+        </a>
+      ) : null}
+    </div>
+  );
+}
+
 function historyControls({
   query,
   t,
@@ -314,30 +348,7 @@ function historyControls({
   return (
     <>
       {!query.passage ? (
-        <div className={styles.stats}>
-          <div>
-            <strong>
-              {versions[0]?.effectiveDate?.slice(0, 4) ?? "…"}—
-              {versions.at(-1)?.effectiveDate?.slice(0, 4) ?? "…"}
-            </strong>
-            <small>{t("Legal history", "Rechtsgeschichte")}</small>
-          </div>
-          <div>
-            <strong>{amendments?.length ?? "—"}</strong>
-            <small>{t("Amendments", "Änderungen")}</small>
-          </div>
-          <div>
-            <strong>{versions.length}</strong>
-            <small>
-              {t("Published versions", "Veröffentlichte Fassungen")}
-            </small>
-          </div>
-          {model.latestHref ? (
-            <a href={model.latestHref}>
-              {t("Read latest text", "Neuesten Text lesen")} →
-            </a>
-          ) : null}
-        </div>
+        historyStats(versions, amendments, model, t)
       ) : null}
       {versions.length > 1 ? (
         <details className={styles.picker}>
@@ -507,6 +518,16 @@ function historyEvents(state: HistoryState) {
   );
 }
 
+const historyIcons = { version: "book", amendment: "edit", event: "history" } as const;
+
+function eventHeading(item: HistoryState["items"][number], locale: HistoryState["locale"], t: HistoryState["t"]) {
+  switch (item.kind) {
+    case "event": return message(locale, ui.lifecycleEvents[item.title as keyof typeof ui.lifecycleEvents]);
+    case "version": return <>{t("Constitution text", "Verfassungstext")} · {item.title}</>;
+    default: return item.title;
+  }
+}
+
 function historyEvent(
   item: HistoryState["items"][number],
   {
@@ -533,13 +554,7 @@ function historyEvent(
       <div className={styles.meta}>
         <span className={styles.badge}>
           <ReaderIcon
-            name={
-              item.kind === "version"
-                ? "book"
-                : item.kind === "amendment"
-                  ? "edit"
-                  : "history"
-            }
+            name={historyIcons[item.kind]}
           />{" "}
           {labels[item.kind]}
         </span>
@@ -561,18 +576,7 @@ function historyEvent(
         ) : null}
       </div>
       <h3>
-        {item.kind === "event" ? (
-          message(
-            locale,
-            ui.lifecycleEvents[item.title as keyof typeof ui.lifecycleEvents],
-          )
-        ) : item.kind === "version" ? (
-          <>
-            {t("Constitution text", "Verfassungstext")} · {item.title}
-          </>
-        ) : (
-          item.title
-        )}
+        {eventHeading(item, locale, t)}
       </h3>
       {item.summary ? <p>{item.summary}</p> : null}
       {query.passage && item.amendment

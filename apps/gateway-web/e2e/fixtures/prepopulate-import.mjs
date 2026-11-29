@@ -12,17 +12,21 @@ function matchesExpected(actual, expected) {
   return actual === expected;
 }
 
-export async function publishFixture({ api, pause, reviewerToken, publisherToken }, version, payload, request, hasPin) {
+async function findInterruptedJob(api, payload, request) {
   // Find an interrupted fixture job before creating anything. Match the source
   // content too: an unrelated staff draft must never be approved by this script.
   const jobs = await api('GET', 'ingestion/import-jobs');
-  let job;
   for (const candidate of jobs.filter(item => item.isoCode === payload.isoCode && !['completed', 'rejected', 'failed'].includes(item.status))) {
     const staged = await api('GET', `ingestion/import-jobs/${candidate.id}/payload`);
     const expected = { ...request, constitutionId: undefined, settingsRevisionId: undefined,
       ...(staged.outline ? { outline: payload.outline } : {}) };
-    if (matchesExpected(staged, expected)) { job = candidate; break; }
+    if (matchesExpected(staged, expected)) return candidate;
   }
+  return undefined;
+}
+
+export async function publishFixture({ api, pause, reviewerToken, publisherToken }, version, payload, request, hasPin) {
+  let job = await findInterruptedJob(api, payload, request);
   job ??= await api('POST', 'ingestion/import-jobs', request, true, { 'Idempotency-Key': `atlas-fixture-${version.key}` });
   console.log(`${version.key}: import ${job.id} (${job.status})`);
   if (job.status === 'pending_review' && !job.versionId) {

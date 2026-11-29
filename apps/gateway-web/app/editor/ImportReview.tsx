@@ -100,7 +100,7 @@ export async function ImportReview({
     );
   }
   const { run, job } = selection;
-  if ((jobId && !job) || (runId && !run)) notFound();
+  assertImportSelection(jobId, runId, job, run);
   const { selected, source, capture } = run
     ? selectImportEvidence(run, query)
     : { selected: undefined, source: undefined, capture: undefined };
@@ -115,11 +115,7 @@ export async function ImportReview({
   );
   const { payload, prepared, original } = data;
   const title = importReviewTitle(job, run, selected, data.payload);
-  const actions = job
-    ? importActions(job, user.roles, Boolean(payload?.outline)).filter(
-        (action) => action !== "approve" || Boolean(prepared),
-      )
-    : [];
+  const actions = reviewActions(job, user.roles, payload, prepared);
   const context =
     run && selected ? { runId: run.id, itemId: selected.id } : undefined;
   const phase = job ? importPhase(job) : null;
@@ -166,11 +162,7 @@ export async function ImportReview({
         ) : undefined
       }
       status={<ImportStatus model={model} />}
-      jobStatus={
-        job?.status === "pending_review" && !job.versionId
-          ? "prepare"
-          : job?.status
-      }
+      jobStatus={reviewJobStatus(job)}
       reading={<ImportReading model={model} />}
       source={<ImportSourceView model={model} evidence={evidence} />}
       review={
@@ -197,6 +189,21 @@ export async function ImportReview({
       notice={<ImportNotice model={model} />}
       preparation={<PackagePreparation model={model} roles={user.roles} />}
     />
+  );
+}
+
+function assertImportSelection(jobId: string | undefined, runId: string | undefined, job: ReviewJob | null, run: MigrationRun | null) {
+  if ((jobId && !job) || (runId && !run)) notFound();
+}
+
+function reviewJobStatus(job: ReviewJob | null) {
+  return job?.status === 'pending_review' && !job.versionId ? 'prepare' : job?.status;
+}
+
+function reviewActions(job: ReviewJob | null, roles: string[], payload: ReviewModel['payload'], prepared: ReviewModel['prepared']) {
+  if (!job) return [];
+  return importActions(job, roles, Boolean(payload?.outline)).filter(
+    action => action !== 'approve' || Boolean(prepared),
   );
 }
 
@@ -594,52 +601,56 @@ function ImportSourceMetadata({ model }: { model: ReviewModel }) {
       {source || payload ? (
         <Disclosure summary={<T value={copy.details} />}>
           {payload ? reviewSource(payload, job!, outline) : null}
-          {source ? (
-            <>
-              <dl>
-                <dt>URL</dt>
-                <dd>
-                  <a href={source.url} target="_blank" rel="noreferrer">
-                    {source.url}
-                  </a>
-                </dd>
-                {source.attribution ? (
-                  <>
-                    <dt>
-                      <T value={copy.attribution} />
-                    </dt>
-                    <dd>{source.attribution}</dd>
-                  </>
-                ) : null}
-                {source.sha256 ? (
-                  <>
-                    <dt>SHA-256</dt>
-                    <dd>
-                      <code>{source.sha256}</code>
-                    </dd>
-                  </>
-                ) : null}
-                {source.encoding ? (
-                  <>
-                    <dt>
-                      <T value={copy.encoding} />
-                    </dt>
-                    <dd>{source.encoding}</dd>
-                  </>
-                ) : null}
-                {source.aliases.length ? (
-                  <>
-                    <dt>
-                      <T value={copy.aliases} />
-                    </dt>
-                    <dd>{source.aliases.join("\n")}</dd>
-                  </>
-                ) : null}
-              </dl>
-            </>
-          ) : null}
+          {source ? renderSourceDetails(source) : null}
         </Disclosure>
       ) : null}
+    </>
+  );
+}
+
+function renderSourceDetails(source: MigrationSource) {
+  return (
+    <>
+      <dl>
+        <dt>URL</dt>
+        <dd>
+          <a href={source.url} target="_blank" rel="noreferrer">
+            {source.url}
+          </a>
+        </dd>
+        {source.attribution ? (
+          <>
+            <dt>
+              <T value={copy.attribution} />
+            </dt>
+            <dd>{source.attribution}</dd>
+          </>
+        ) : null}
+        {source.sha256 ? (
+          <>
+            <dt>SHA-256</dt>
+            <dd>
+              <code>{source.sha256}</code>
+            </dd>
+          </>
+        ) : null}
+        {source.encoding ? (
+          <>
+            <dt>
+              <T value={copy.encoding} />
+            </dt>
+            <dd>{source.encoding}</dd>
+          </>
+        ) : null}
+        {source.aliases.length ? (
+          <>
+            <dt>
+              <T value={copy.aliases} />
+            </dt>
+            <dd>{source.aliases.join("\n")}</dd>
+          </>
+        ) : null}
+      </dl>
     </>
   );
 }
@@ -884,26 +895,14 @@ function ImportHistory({ model }: { model: ReviewModel }) {
 
 function ImportNotice({ model }: { model: ReviewModel }) {
   const { job, query, selected, run } = model;
-  return !job && query.error ? (
-    <Alert tone="error">
-      <T value={copy.unknown} />
-    </Alert>
-  ) : selected && needsIntervention(selected, run!.items) ? (
-    <Alert tone="error">
-      <T value={copy.intervention} />
-      {selected.error ? <p>{selected.error}</p> : null}
-    </Alert>
-  ) : !job && selected && selected.state !== "prepared" ? (
-    <Alert>
-      <T
-        value={
-          waitsForPublication(selected, run!.items)
-            ? copy.publicationWait
-            : copy.dependencyWait
-        }
-      />
-    </Alert>
-  ) : null;
+  if (!job && query.error) return <Alert tone="error"><T value={copy.unknown} /></Alert>;
+  if (selected && needsIntervention(selected, run!.items)) return (
+    <Alert tone="error"><T value={copy.intervention} />{selected.error ? <p>{selected.error}</p> : null}</Alert>
+  );
+  if (!job && selected && selected.state !== "prepared") return (
+    <Alert><T value={waitsForPublication(selected, run!.items) ? copy.publicationWait : copy.dependencyWait} /></Alert>
+  );
+  return null;
 }
 
 function PackagePreparation({

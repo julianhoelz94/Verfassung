@@ -132,19 +132,25 @@ function sourceAttributes(
   sourceUrl: string,
 ) {
   const attrs: Record<string, string | number> = {};
-  for (const { name, value } of node.attrs) {
-    if (name === "id") attrs.id = `archived-source-${value}`;
-    if (name === "lang") attrs.lang = value;
-    if (name === "dir" && ["ltr", "rtl", "auto"].includes(value))
-      attrs.dir = value;
-    if (["colspan", "rowspan"].includes(name) && /^\d{1,3}$/.test(value))
-      attrs[name === "colspan" ? "colSpan" : "rowSpan"] = Math.max(
-        1,
-        Number(value),
-      );
-    if (name === "href" && node.tagName === "a")
-      Object.assign(attrs, sourceLink(value, sourceUrl));
+  for (const attribute of node.attrs) {
+    Object.assign(attrs, sourceAttribute(attribute, node.tagName, sourceUrl));
   }
+  return attrs;
+}
+
+function sourceAttribute({ name, value }: { name: string; value: string }, tagName: string, sourceUrl: string) {
+  const attrs: Record<string, string | number> = {};
+  if (name === "id") attrs.id = `archived-source-${value}`;
+  if (name === "lang") attrs.lang = value;
+  if (name === "dir" && ["ltr", "rtl", "auto"].includes(value))
+    attrs.dir = value;
+  if (["colspan", "rowspan"].includes(name) && /^\d{1,3}$/.test(value))
+    attrs[name === "colspan" ? "colSpan" : "rowSpan"] = Math.max(
+      1,
+      Number(value),
+    );
+  if (name === "href" && tagName === "a")
+    Object.assign(attrs, sourceLink(value, sourceUrl));
   return attrs;
 }
 

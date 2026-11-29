@@ -51,14 +51,22 @@ export function documentLibraryFixture() {
     }
     return undefined;
   }
-  async function organizationRoutes(req, method, path, params) {
+  async function createLibraryTagOrFolder(req, path) {
+    const { name } = await read(req);
+    const tag = { id: randomUUID(), name };
+    tags.push(tag);
+    if (path === '/library/tags') return response(tag, 201);
+
+    const folder = { id: randomUUID(), name, tagId: tag.id };
+    folders.push(folder);
+    return response(folder, 201);
+  }
+
+  async function organizationRoutes(req, method, path) {
     if (path === '/library/folders' && method === 'GET') return response(folders);
     if (path === '/library/tags' && method === 'GET') return response(tags);
     if ((path === '/library/folders' || path === '/library/tags') && method === 'POST') {
-      const { name } = await read(req), tag = { id: randomUUID(), name };
-      tags.push(tag);
-      if (path === '/library/tags') return response(tag, 201);
-      const folder = { id: randomUUID(), name, tagId: tag.id }; folders.push(folder); return response(folder, 201);
+      return createLibraryTagOrFolder(req, path);
     }
     const nameMatch = path.match(/^\/library\/tags\/([^/]+)$/);
     if (nameMatch && method === 'PUT') {
@@ -68,12 +76,11 @@ export function documentLibraryFixture() {
       return response(tag);
     }
     const folderMatch = path.match(/^\/library\/folders\/([^/]+)$/);
-    if (folderMatch) {
-      const folder = folders.find(item => item.id === folderMatch[1]);
-      if (!folder) return error('Folder not found', 404);
-      if (method === 'DELETE') { folders.splice(folders.indexOf(folder), 1); return new Response(null, { status: 204 }); }
-      if (method === 'PUT') { folder.name = (await read(req)).name; return response(folder); }
-    }
+    if (!folderMatch) return undefined;
+    const folder = folders.find(item => item.id === folderMatch[1]);
+    if (!folder) return error('Folder not found', 404);
+    if (method === 'DELETE') { folders.splice(folders.indexOf(folder), 1); return new Response(null, { status: 204 }); }
+    if (method === 'PUT') { folder.name = (await read(req)).name; return response(folder); }
     return undefined;
   }
   async function membershipRoutes(req, method, path, params) {
@@ -96,21 +103,19 @@ export function documentLibraryFixture() {
     if (path === '/documents' && method === 'GET') return response(matching(params));
     if (path === '/documents' && method === 'POST') { const result = save(await read(req)); return result ? response(result, 201) : error('citation_key_conflict', 409); }
     return documentDetail(req, method, path);
-    return undefined;
   }
   async function documentDetail(req, method, path) {
     const documentMatch = path.match(/^\/documents\/([^/]+)(?:\/(revisions|events|archive))?$/);
-    if (documentMatch) {
-      const current = documents.find(item => item.id === documentMatch[1]);
-      if (!current) return error('Document not found', 404);
-      if (documentMatch[2] === 'revisions') return response(histories.get(current.id));
-      if (documentMatch[2] === 'events') return response([{ id: randomUUID(), eventType: 'created', occurredAt: createdAt }]);
-      if (documentMatch[2] === 'archive') { current.status = 'archived'; return response(current); }
-      if (method === 'GET') return response(current);
-      if (method === 'PUT') {
-        const body = await read(req); if (body.expectedRevision !== current.currentRevision) return error('Document changed', 409);
-        const result = save(body, current); return result ? response(result) : error('citation_key_conflict', 409);
-      }
+    if (!documentMatch) return undefined;
+    const current = documents.find(item => item.id === documentMatch[1]);
+    if (!current) return error('Document not found', 404);
+    if (documentMatch[2] === 'revisions') return response(histories.get(current.id));
+    if (documentMatch[2] === 'events') return response([{ id: randomUUID(), eventType: 'created', occurredAt: createdAt }]);
+    if (documentMatch[2] === 'archive') { current.status = 'archived'; return response(current); }
+    if (method === 'GET') return response(current);
+    if (method === 'PUT') {
+      const body = await read(req); if (body.expectedRevision !== current.currentRevision) return error('Document changed', 409);
+      const result = save(body, current); return result ? response(result) : error('citation_key_conflict', 409);
     }
     return undefined;
   }

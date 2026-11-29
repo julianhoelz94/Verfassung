@@ -99,10 +99,7 @@ class ContentTranslationService(
         }.toMap().toMutableMap()
         val missing = unique.filterNot { translations.containsKey(it) }
         if (provider == "google" && personal == null) {
-            val characters = missing.sumOf { it.length }
-            if (characters > 0 && !repository.reserveSharedGoogle(YearMonth.now(java.time.ZoneOffset.UTC).toString(), characters)) {
-                throw TooManyRequestsException("Shared Google translation quota exhausted for this month")
-            }
+            reserveSharedGoogleQuota(missing)
         }
         if (missing.isNotEmpty()) {
             val translated = try {
@@ -116,6 +113,13 @@ class ContentTranslationService(
             }
         }
         return TranslateContentBatchResponse(texts.map { translations.getValue(it) }, provider)
+    }
+
+    private fun reserveSharedGoogleQuota(missing: List<String>) {
+        val characters = missing.sumOf { it.length }
+        if (characters > 0 && !repository.reserveSharedGoogle(YearMonth.now(java.time.ZoneOffset.UTC).toString(), characters)) {
+            throw TooManyRequestsException("Shared Google translation quota exhausted for this month")
+        }
     }
 
     private fun siteDto(): ContentTranslationSiteDto {

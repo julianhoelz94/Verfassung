@@ -31,33 +31,7 @@ internal object DraftReplayValidation {
 
     /** Validates the final batch tree: structure first, then endnote order and rich text payloads. */
     fun validate(roots: List<DraftNode>, settings: DraftSettings, enforceEndnotes: Boolean = true) {
-        val ids = mutableSetOf<UUID>()
-        val levels = settings.outline.kinds
-        val byCode = levels.associateBy { it.kindCode }
-        val rootKinds = levels.filter { it.root }.map { it.kindCode }.toSet().ifEmpty { setOfNotNull(levels.firstOrNull()?.kindCode) }
-
-        /** Identity checks precede kind, parentage, headings and each ordered entry. */
-        fun walk(node: DraftNode, parent: com.constitutionatlas.editor.client.DraftLevel?, depth: Int) {
-            require(depth < 128 && ids.add(node.logicalId)) { "Duplicate or cyclic node identity '${node.logicalId}'" }
-            val level = byCode[node.kind] ?: throw IllegalArgumentException("Unknown kind '${node.kind}' at '${node.logicalId}'")
-            require(if (parent == null) node.kind in rootKinds else node.kind in parent.allowedChildKinds) { "Invalid kind/parentage at '${node.logicalId}'" }
-            require(level.titlePolicy != "required" || !node.title.isNullOrBlank()) { "Title required at '${node.logicalId}'" }
-            require(level.titlePolicy != "none" || node.title.isNullOrEmpty()) { "Title forbidden at '${node.logicalId}'" }
-            require(level.labelPolicy != "required" || !node.label.isNullOrBlank()) { "Literal label required at '${node.logicalId}'" }
-            require(level.labelPolicy != "none" || node.label.isNullOrEmpty()) { "Literal label forbidden at '${node.logicalId}'" }
-            node.content.forEach { entry ->
-                when (entry.type) {
-                    "text" -> require(level.mayHoldText && entry.node == null && entry.text != null && entry.logicalId != null && ids.add(entry.logicalId)) { "Invalid or duplicate text entry at '${node.logicalId}'" }
-                    "child" -> {
-                        require(level.mayHoldChildren && entry.node != null && entry.logicalId == null && entry.text == null && entry.node.kind in level.allowedChildKinds) { "Invalid child at '${node.logicalId}'" }
-                        require(entry.format == null && entry.table == null && entry.footnoteLabel == null && entry.references.isEmpty() && entry.annotation == null && entry.marks.isEmpty() && entry.lineBreaksBefore == 0) { "Text formatting belongs to text entries at '${node.logicalId}'" }
-                        walk(entry.node!!, level, depth + 1)
-                    }
-                    else -> throw IllegalArgumentException("Invalid entry type '${entry.type}'")
-                }
-            }
-        }
-        roots.forEach { walk(it, null, 0) }
+        val ids = validateStructure(roots, settings)
         val positions = mutableListOf<OrderedContentPosition>()
         val texts = mutableListOf<Pair<String, DraftEntry>>()
 
@@ -86,5 +60,36 @@ internal object DraftReplayValidation {
             OrderedContentRules.requireValid(OrderedContentRules.markErrors(entry.text.orEmpty(), format, entry.marks, "$path.marks", entry.logicalId))
             OrderedContentRules.requireValid(OrderedContentRules.referenceErrors(entry.text.orEmpty(), format, entry.references, footnotes, path, entry.logicalId, units = ids.takeIf { enforceEndnotes }))
         }
+    }
+
+    private fun validateStructure(roots: List<DraftNode>, settings: DraftSettings): Set<UUID> {
+        val ids = mutableSetOf<UUID>()
+        val levels = settings.outline.kinds
+        val byCode = levels.associateBy { it.kindCode }
+        val rootKinds = levels.filter { it.root }.map { it.kindCode }.toSet().ifEmpty { setOfNotNull(levels.firstOrNull()?.kindCode) }
+
+        /** Identity checks precede kind, parentage, headings and each ordered entry. */
+        fun walk(node: DraftNode, parent: com.constitutionatlas.editor.client.DraftLevel?, depth: Int) {
+            require(depth < 128 && ids.add(node.logicalId)) { "Duplicate or cyclic node identity '${node.logicalId}'" }
+            val level = byCode[node.kind] ?: throw IllegalArgumentException("Unknown kind '${node.kind}' at '${node.logicalId}'")
+            require(if (parent == null) node.kind in rootKinds else node.kind in parent.allowedChildKinds) { "Invalid kind/parentage at '${node.logicalId}'" }
+            require(level.titlePolicy != "required" || !node.title.isNullOrBlank()) { "Title required at '${node.logicalId}'" }
+            require(level.titlePolicy != "none" || node.title.isNullOrEmpty()) { "Title forbidden at '${node.logicalId}'" }
+            require(level.labelPolicy != "required" || !node.label.isNullOrBlank()) { "Literal label required at '${node.logicalId}'" }
+            require(level.labelPolicy != "none" || node.label.isNullOrEmpty()) { "Literal label forbidden at '${node.logicalId}'" }
+            node.content.forEach { entry ->
+                when (entry.type) {
+                    "text" -> require(level.mayHoldText && entry.node == null && entry.text != null && entry.logicalId != null && ids.add(entry.logicalId)) { "Invalid or duplicate text entry at '${node.logicalId}'" }
+                    "child" -> {
+                        require(level.mayHoldChildren && entry.node != null && entry.logicalId == null && entry.text == null && entry.node.kind in level.allowedChildKinds) { "Invalid child at '${node.logicalId}'" }
+                        require(entry.format == null && entry.table == null && entry.footnoteLabel == null && entry.references.isEmpty() && entry.annotation == null && entry.marks.isEmpty() && entry.lineBreaksBefore == 0) { "Text formatting belongs to text entries at '${node.logicalId}'" }
+                        walk(entry.node!!, level, depth + 1)
+                    }
+                    else -> throw IllegalArgumentException("Invalid entry type '${entry.type}'")
+                }
+            }
+        }
+        roots.forEach { walk(it, null, 0) }
+        return ids
     }
 }

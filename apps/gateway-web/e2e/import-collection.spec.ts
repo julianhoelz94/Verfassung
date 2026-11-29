@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures/consent';
+import { test, expect, type Page } from './fixtures/consent';
 import { signInAdmin, signInReviewer } from './helpers';
 const mock = `http://127.0.0.1:${process.env.E2E_MOCK_PORT ?? 4010}`;
 test.beforeEach(async ({ request }) => {
@@ -16,15 +16,7 @@ for (const locale of ['en', 'de']) for (const width of [390, 820, 1440]) {
     expect(await page.locator('[data-work-collection] header').evaluate(node => getComputedStyle(node).borderBottomWidth)).toBe('0px');
     await expect(page.locator('a[href="/import/jobs/01900000-0000-4000-8000-000000008630"]')).toHaveCount(0);
     await expect(page.getByRole('link', { name: en ? 'Continue' : 'Fortsetzen', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: en ? 'Filters' : 'Filter', exact: true }).click();
-    await page.getByRole('combobox', { name: en ? 'Type' : 'Art', exact: true }).selectOption('package');
-    await expect(page.locator('#imports-panel-queue li')).toHaveCount(1);
-    await page.getByRole('combobox', { name: en ? 'Type' : 'Art', exact: true }).focus(); await page.keyboard.press('Escape');
-    await expect(page.getByRole('button', { name: en ? 'Filters' : 'Filter', exact: true })).toBeFocused();
-    await page.getByRole('button', { name: en ? 'Remove filter: Packages' : 'Filter entfernen: Pakete', exact: true }).click();
-    await page.getByRole('searchbox', { name: en ? 'Search imports' : 'Importe durchsuchen' }).fill('absent constitution');
-    await expect(page.getByRole('heading', { name: en ? 'No matching imports' : 'Keine passenden Importe' })).toBeVisible();
-    await page.getByRole('button', { name: en ? 'Clear search and filters' : 'Suche und Filter zurücksetzen', exact: true }).click();
+    await checkPackageFilters(page, en);
     await page.screenshot({ path: info.outputPath(`imports-${locale}-${width}.png`), fullPage: true });
     await page.getByRole('tab', { name: en ? 'New import' : 'Neuer Import', exact: true }).click();
     await page.locator('#file').setInputFiles({ name: 'retained.json', mimeType: 'application/json', buffer: Buffer.from('{invalid') });
@@ -84,3 +76,15 @@ test('the complete next-action label and arrow survive narrow and enlarged-text 
     }
   }
 });
+
+async function checkPackageFilters(page: Page, en: boolean) {
+  await page.getByRole('button', { name: en ? 'Filters' : 'Filter', exact: true }).click();
+  await page.getByRole('combobox', { name: en ? 'Type' : 'Art', exact: true }).selectOption('package');
+  await expect(page.locator('#imports-panel-queue li')).toHaveCount(1);
+  await page.getByRole('combobox', { name: en ? 'Type' : 'Art', exact: true }).focus(); await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: en ? 'Filters' : 'Filter', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: en ? 'Remove filter: Packages' : 'Filter entfernen: Pakete', exact: true }).click();
+  await page.getByRole('searchbox', { name: en ? 'Search imports' : 'Importe durchsuchen' }).fill('absent constitution');
+  await expect(page.getByRole('heading', { name: en ? 'No matching imports' : 'Keine passenden Importe' })).toBeVisible();
+  await page.getByRole('button', { name: en ? 'Clear search and filters' : 'Suche und Filter zurücksetzen', exact: true }).click();
+}

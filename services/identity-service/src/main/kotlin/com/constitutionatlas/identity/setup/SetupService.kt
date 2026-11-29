@@ -107,15 +107,19 @@ class SetupService(
     private fun missing(authorization: String?, state: SetupState): List<String> = buildList {
         if (state.completedAt != null) return@buildList
         if (!state.accessReviewed) add("access-review")
-        val mail = settings.currentMail()
-        if (!state.mailDeferred) {
-            val validMail = runCatching { settings.validateConfiguration() }.isSuccess
-            if (!mail.configured() || !validMail) add("email-or-defer")
-        }
-        if (state.mailDeferred && settings.registrationEnabled()) add("disable-registration-before-deferring-email")
+        missingMailRequirement(state)?.let { add(it) }
         if (!published("imprint-details", authorization)) add("operator-details")
         val keys = listOf("impressum", "datenschutz") + if ("en" in languages().enabled) listOf("impressum_en", "datenschutz_en") else emptyList()
         keys.filterNot { published(it, authorization) }.forEach { add("legal:$it") }
+    }
+
+    private fun missingMailRequirement(state: SetupState): String? {
+        val mail = settings.currentMail()
+        if (state.mailDeferred) {
+            return if (settings.registrationEnabled()) "disable-registration-before-deferring-email" else null
+        }
+        val validMail = runCatching { settings.validateConfiguration() }.isSuccess
+        return if (mail.configured() && validMail) null else "email-or-defer"
     }
 
     private fun published(key: String, authorization: String?): Boolean = try {

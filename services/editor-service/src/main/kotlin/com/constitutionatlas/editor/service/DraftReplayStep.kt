@@ -79,20 +79,22 @@ internal class DraftReplayStep(var roots: List<DraftNode>, val operation: DraftO
     /** Rewrites all unit references and annotation anchors, stamping only changed entries and parents. */
     fun remapTargets(replacements: Map<UUID, List<UUID>>) {
         updateNodes { node ->
-            val content = node.content.map { entry ->
-                val annotation = entry.annotation
-                val anchors = annotation?.anchorLogicalIds?.flatMap { replacements[it] ?: listOf(it) }?.distinct()
-                val references = entry.references.map { reference ->
-                    val replacement = if (reference.target.type == "unit") replacements[reference.target.logicalId]?.firstOrNull() else null
-                    if (replacement == null || replacement == reference.target.logicalId) reference else reference.copy(target = reference.target.copy(logicalId = replacement))
-                }
-                if (anchors == annotation?.anchorLogicalIds && references == entry.references) {
-                    entry
-                } else {
-                    entry.copy(draftId = operation.id, annotation = annotation?.copy(anchorLogicalIds = requireNotNull(anchors)), references = references)
-                }
-            }
+            val content = node.content.map { remapEntry(it, replacements) }
             if (content == node.content) node else node.copy(content = content, draftId = operation.id)
+        }
+    }
+
+    private fun remapEntry(entry: DraftEntry, replacements: Map<UUID, List<UUID>>): DraftEntry {
+        val annotation = entry.annotation
+        val anchors = annotation?.anchorLogicalIds?.flatMap { replacements[it] ?: listOf(it) }?.distinct()
+        val references = entry.references.map { reference ->
+            val replacement = if (reference.target.type == "unit") replacements[reference.target.logicalId]?.firstOrNull() else null
+            if (replacement == null || replacement == reference.target.logicalId) reference else reference.copy(target = reference.target.copy(logicalId = replacement))
+        }
+        return if (anchors == annotation?.anchorLogicalIds && references == entry.references) {
+            entry
+        } else {
+            entry.copy(draftId = operation.id, annotation = annotation?.copy(anchorLogicalIds = requireNotNull(anchors)), references = references)
         }
     }
 

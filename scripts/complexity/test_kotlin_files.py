@@ -30,7 +30,7 @@ class KotlinFileComplexityGateTest(unittest.TestCase):
             dir=ROOT / "services/platform/src/test/kotlin",
         ) as directory:
             files = Path(directory)
-            at_limit = "\n".join(function(f"helper{index}", 20) for index in range(5))
+            at_limit = "\n".join(function(f"helper{index}", 10) for index in range(10))
             (files / "AtLimit.kt").write_text("package probe.atlimit\n" + at_limit)
             (files / "AboveLimit.kt").write_text(
                 "package probe.above\n" + at_limit + function("last", 1),
@@ -43,22 +43,23 @@ class KotlinFileComplexityGateTest(unittest.TestCase):
             # Counting that local function again would incorrectly raise 100 to 101.
             (files / "NestedAtLimit.kt").write_text(
                 "package probe.nested\n"
-                + "\n".join(function(f"helper{index}", 20) for index in range(4))
-                + function("helperLast", 18)
+                + "\n".join(function(f"helper{index}", 10) for index in range(9))
+                + function("helperLast", 8)
                 + "fun outer(value: Boolean) { fun local() { if (value) println(value) }; local() }\n",
             )
             # Omitting the nested body would incorrectly let this 101-score file pass.
             (files / "NestedAboveLimit.kt").write_text(
                 "package probe.nestedabove\n"
-                + "\n".join(function(f"helper{index}", 20) for index in range(4))
-                + function("helperLast", 19)
+                + "\n".join(function(f"helper{index}", 10) for index in range(9))
+                + function("helperLast", 9)
                 + "fun outer(value: Boolean) { fun local() { if (value) println(value) }; local() }\n",
             )
             (files / "ClassesAndObjects.kt").write_text(
-                "package probe.members\nclass First {\n" + function("first", 20) + "}\n"
-                + "object Second {\n" + function("second", 20) + "}\n"
-                + "class Third { companion object {\n" + function("third", 20) + "} }\n"
-                + function("fourth", 20) + function("fifth", 20) + function("last", 1),
+                "package probe.members\nclass First {\n" + function("first", 10) + "}\n"
+                + "object Second {\n" + function("second", 10) + "}\n"
+                + "class Third { companion object {\n" + function("third", 10) + "} }\n"
+                + "\n".join(function(f"helper{index}", 10) for index in range(7))
+                + function("last", 1),
             )
             run = subprocess.run(
                 [str(ROOT / "gradlew"), "cognitiveComplexity", "--no-daemon"],
@@ -70,6 +71,8 @@ class KotlinFileComplexityGateTest(unittest.TestCase):
             findings = ET.parse(report).findall("file")
             actual = {}
             for file in findings:
+                if Path(file.get("name")).parent != files.relative_to(ROOT):
+                    continue
                 for error in file.findall("error"):
                     self.assertEqual(error.get("source"), "detekt.CognitiveComplexFile", run.stdout)
                     self.assertEqual(

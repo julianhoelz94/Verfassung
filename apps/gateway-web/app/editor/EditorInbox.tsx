@@ -84,11 +84,18 @@ function InboxFilters({ model: m }: { model: Model }) {
   </WorkCollectionFilters>;
 }
 
+function inboxRowAction(row: InboxRow, queue: Model['queue']) {
+  if (queue === 'reviewing') return inboxUi.review;
+  if (queue === 'approved') return inboxUi.publicationReview;
+  return row.kind !== 'import' && row.owned && row.status === 'open'
+    ? ui.editorDynamic.continueEditing : workflowUi.viewWork;
+}
+
 function InboxWorkRow({ row, model: m }: { row: InboxRow; model: Model }) {
   const { t } = m, Icon = row.kind === 'legal' ? Scale : row.kind === 'import' ? Import : PenLine;
   const id = `work-${rowKey(row)}`, title = t(kindMessage(row.kind));
   const href = `${row.workspaceHref}${row.workspaceHref.includes('?') ? '&' : '?'}inbox=${encodeURIComponent(m.currentHref)}`;
-  const action = t(m.queue === 'reviewing' ? inboxUi.review : m.queue === 'approved' ? inboxUi.publicationReview : row.kind !== 'import' && row.owned && row.status === 'open' ? ui.editorDynamic.continueEditing : workflowUi.viewWork);
+  const action = t(inboxRowAction(row, m.queue));
   const date = row.updatedAt && Number.isFinite(new Date(row.updatedAt).valueOf()) ? `${t(inboxUi.updated)} ${new Intl.DateTimeFormat(m.locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(row.updatedAt))}` : t(inboxUi.noDate);
   const record = (focusId: string) => rememberInbox(m.userId, m.currentHref, m.queue, focusId, rowKey(row), m.limit);
   return <WorkCollectionRow data-work-id={row.id} iconTone={row.kind === 'legal' ? 'changed' : row.kind === 'import' ? 'info' : 'accent'} icon={<Icon size={18} aria-hidden="true" />}

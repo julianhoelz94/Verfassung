@@ -206,31 +206,32 @@ export function OutlineWorkspace({
         action();
       },
     });
+  function addStructureMenuItems(selection: NonNullable<typeof menu>) {
+    for (const entry of structuralMenuItems(
+      layers,
+      selection.index,
+      selection.parent,
+      t,
+    ))
+      item(entry.id, entry.label, () => {
+        if (
+          entry.id === "root" ||
+          entry.id === "child" ||
+          entry.id === "between"
+        )
+          place(entry.id);
+        else if (entry.id === "remove") remove(selection.index);
+        else {
+          setSection("structure");
+          setConnecting(true);
+          setParent(String(outlineParentChoices(layers, selection.index)[0]));
+        }
+      });
+  }
   if (menu) {
     item("display", t(copy.editDisplay), () => setSection("display"));
-    if (structural) {
-      for (const entry of structuralMenuItems(
-        layers,
-        menu.index,
-        menu.parent,
-        t,
-      ))
-        item(entry.id, entry.label, () => {
-          if (
-            entry.id === "root" ||
-            entry.id === "child" ||
-            entry.id === "between"
-          )
-            place(entry.id);
-          else if (entry.id === "remove") remove(menu.index);
-          else {
-            setSection("structure");
-            setConnecting(true);
-            setParent(String(outlineParentChoices(layers, menu.index)[0]));
-          }
-        });
-    } else if (onRequestChanges)
-      item("request", t(copy.request), onRequestChanges);
+    if (structural) addStructureMenuItems(menu);
+    else if (onRequestChanges) item("request", t(copy.request), onRequestChanges);
   }
   const navigation = (
     <nav className={styles.hierarchy} aria-label={t(copy.levels)}>
@@ -250,6 +251,12 @@ export function OutlineWorkspace({
       ) : null}
     </nav>
   );
+  const requestChangesButton = !structural && onRequestChanges && section !== "display" ? (
+    <Button type="button" onClick={onRequestChanges}>
+      {t(copy.request)}
+    </Button>
+  ) : null;
+  const layerRole = layer?.allowedChildKinds?.length ? copy.parent : copy.leaf;
   const content = (
     <>
       {unplaced ? (
@@ -265,7 +272,7 @@ export function OutlineWorkspace({
           >
             <header>
               <small>
-                {t(layer.allowedChildKinds?.length ? copy.parent : copy.leaf)}
+                {t(layerRole)}
               </small>
               <h2>{layer.displayLabel}</h2>
             </header>
@@ -331,11 +338,7 @@ export function OutlineWorkspace({
                 update={update}
                 removeLayer={structural ? remove : undefined}
               />
-              {!structural && onRequestChanges && section !== "display" ? (
-                <Button type="button" onClick={onRequestChanges}>
-                  {t(copy.request)}
-                </Button>
-              ) : null}
+              {requestChangesButton}
             </div>
           </section>
           <StructurePreview layers={layers} sampleRoots={sampleRoots} />

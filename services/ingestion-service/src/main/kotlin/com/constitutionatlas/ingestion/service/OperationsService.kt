@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service
 
 @Service
 class OperationsService(private val access: WriteAccess, private val operations: OperationsRepository) {
+    /** Authenticates admin or operations:read access before exposing ingestion queue counts and ages. */
     fun status(authorization: String?): OperationsStatus {
         val actor = access.authenticate(authorization)
         if ("admin" !in actor.roles && "operations:read" !in actor.scopes) throw ForbiddenException("Operations status requires admin or operations:read")

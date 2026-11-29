@@ -10,6 +10,7 @@ import java.util.UUID
 
 @Repository
 class StructuredPublishJobRepository(private val jdbc: JdbcTemplate) {
+    /** Claims the session's publish request by its hash and rejects a retry with a different payload. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     fun pin(session: UUID, request: PublishRequest) {
         // Freeze the persisted format instead of inheriting future data-class fields.
@@ -23,10 +24,13 @@ class StructuredPublishJobRepository(private val jdbc: JdbcTemplate) {
         if (existing != hash && existing != compatibleHash) throw ConflictException("Publish attempt payload changed", "publish_attempt_mismatch")
     }
 
+    /** Encodes the UTF-8 request's SHA-256 digest as lowercase hexadecimal. */
     private fun hash(request: String): String = java.security.MessageDigest.getInstance("SHA-256").digest(request.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
+    /** Reads the amendment ID already associated with this publish job. */
     fun amendment(session: UUID): UUID? = jdbc.query("SELECT amendment_id FROM structured_publish_jobs WHERE session_id = ?", { rs, _ -> rs.getObject(1, UUID::class.java) }, session).firstOrNull()
 
+    /** Stores the amendment ID for subsequent publication attempts. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     fun recordAmendment(session: UUID, amendment: UUID) {
         jdbc.update("UPDATE structured_publish_jobs SET amendment_id = ? WHERE session_id = ?", amendment, session)

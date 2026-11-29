@@ -31,6 +31,10 @@ data class ContentNodeRecord(
 
 @Repository
 class ArticleRepository(private val jdbc: JdbcTemplate) {
+    /**
+     * Reads legacy root summaries in authored order, selecting the body only on request. A supplied limit
+     * enables pagination.
+     */
     fun listByVersion(
         versionId: UUID,
         offset: Int = 0,
@@ -60,6 +64,7 @@ class ArticleRepository(private val jdbc: JdbcTemplate) {
         return jdbc.query(sql.toString(), mapper, versionId)
     }
 
+    /** Counts root nodes in the version's legacy tree. */
     fun countByVersion(versionId: UUID): Int =
         jdbc.queryForObject(
             "SELECT COUNT(*) FROM content_nodes WHERE version_id = ? AND parent_id IS NULL",
@@ -67,6 +72,7 @@ class ArticleRepository(private val jdbc: JdbcTemplate) {
             versionId,
         ) ?: 0
 
+    /** Reads a legacy article root by its ID, returning null for a child or missing node. */
     fun findById(id: UUID): ArticleDetail? =
         jdbc.query(
             """
@@ -80,6 +86,7 @@ class ArticleRepository(private val jdbc: JdbcTemplate) {
             id,
         ).firstOrNull()
 
+    /** Looks up the version that owns the given legacy node. */
     fun versionIdOfNode(id: UUID): UUID? =
         jdbc.query(
             "SELECT version_id FROM content_nodes WHERE id = ?",
@@ -87,10 +94,12 @@ class ArticleRepository(private val jdbc: JdbcTemplate) {
             id,
         ).firstOrNull()
 
+    /** Deletes the version's legacy root nodes. */
     fun deleteForVersion(versionId: UUID) {
         jdbc.update("DELETE FROM content_nodes WHERE version_id = ? AND parent_id IS NULL", versionId)
     }
 
+    /** Inserts a legacy node with its parent, sibling position and optional predecessor. */
     fun insertNode(node: ContentNodeInsert) {
         jdbc.update(
             """
@@ -111,10 +120,12 @@ class ArticleRepository(private val jdbc: JdbcTemplate) {
         )
     }
 
+    /** Removes the direct children of a legacy node. */
     fun deleteChildren(parentId: UUID) {
         jdbc.update("DELETE FROM content_nodes WHERE parent_id = ?", parentId)
     }
 
+    /** Updates a root title and optionally its body, returning whether the root existed. */
     fun updateRoot(id: UUID, title: String, body: String?): Boolean {
         val updated =
             if (body == null) {
@@ -134,9 +145,11 @@ class ArticleRepository(private val jdbc: JdbcTemplate) {
         return updated > 0
     }
 
+    /** Sets or clears the stored title of a legacy node. */
     fun updateNodeTitle(id: UUID, title: String?): Boolean =
         jdbc.update("UPDATE content_nodes SET title = ? WHERE id = ?", title, id) > 0
 
+    /** Reads a node's parent ID, which is null at the root. */
     fun parentIdOf(id: UUID): UUID? {
         val found = jdbc.query(
             "SELECT parent_id FROM content_nodes WHERE id = ?",
@@ -149,6 +162,7 @@ class ArticleRepository(private val jdbc: JdbcTemplate) {
         return found.first()
     }
 
+    /** Tests whether the legacy node ID is present. */
     fun nodeExists(id: UUID): Boolean =
         (
             jdbc.queryForObject(
@@ -158,6 +172,7 @@ class ArticleRepository(private val jdbc: JdbcTemplate) {
             ) ?: 0
             ) > 0
 
+    /** Reconstructs the ordered child tree for a legacy parent. */
     fun listChildren(parentId: UUID): List<ContentNodeDto> {
         val rows = jdbc.query(
             """
@@ -172,6 +187,7 @@ class ArticleRepository(private val jdbc: JdbcTemplate) {
         return rows.map(::toDto)
     }
 
+    /** Loads the legacy node and its children, or null if the node is missing. */
     fun findNode(id: UUID): ContentNodeDto? {
         val row = jdbc.query(
             """
@@ -185,6 +201,7 @@ class ArticleRepository(private val jdbc: JdbcTemplate) {
         return toDto(row)
     }
 
+    /** Finds nodes of the version whose kinds fall outside the requested outline. */
     fun listNodesOutsideKinds(versionId: UUID, keepKinds: List<String>): List<ContentNodeRecord> =
         jdbc.query(
             """
@@ -205,6 +222,7 @@ class ArticleRepository(private val jdbc: JdbcTemplate) {
             *listOf<Any>(versionId).plus(keepKinds).toTypedArray(),
         )
 
+    /** Lists the parent of each legacy node in the version for depth calculations. */
     fun parentMap(versionId: UUID): Map<UUID, UUID?> =
         jdbc.query(
             "SELECT id, parent_id FROM content_nodes WHERE version_id = ?",
@@ -214,10 +232,12 @@ class ArticleRepository(private val jdbc: JdbcTemplate) {
             versionId,
         ).toMap()
 
+    /** Changes the stored outline kind of the given legacy node. */
     fun updateKind(id: UUID, kind: String) {
         jdbc.update("UPDATE content_nodes SET kind = ? WHERE id = ?", kind, id)
     }
 
+    /** Reads a node's stored body, if present. */
     fun bodyOf(id: UUID): String? =
         jdbc.query(
             "SELECT body FROM content_nodes WHERE id = ?",
@@ -225,10 +245,12 @@ class ArticleRepository(private val jdbc: JdbcTemplate) {
             id,
         ).firstOrNull()
 
+    /** Sets the stored body after combining text during restructuring. */
     fun updateBody(id: UUID, body: String) {
         jdbc.update("UPDATE content_nodes SET body = ? WHERE id = ?", body, id)
     }
 
+    /** Returns child IDs with their sibling positions for reparenting. */
     fun listChildOrders(parentId: UUID): List<Pair<UUID, Int>> =
         jdbc.query(
             "SELECT id, sort_order FROM content_nodes WHERE parent_id = ? ORDER BY sort_order",
@@ -236,6 +258,7 @@ class ArticleRepository(private val jdbc: JdbcTemplate) {
             parentId,
         )
 
+    /** Moves a legacy node under its new parent at the supplied position. */
     fun reparent(id: UUID, parentId: UUID, sortOrder: Int) {
         jdbc.update(
             "UPDATE content_nodes SET parent_id = ?, sort_order = ? WHERE id = ?",
@@ -245,6 +268,7 @@ class ArticleRepository(private val jdbc: JdbcTemplate) {
         )
     }
 
+    /** Removes one legacy node by ID. */
     fun deleteNode(id: UUID) {
         jdbc.update("DELETE FROM content_nodes WHERE id = ?", id)
     }
@@ -295,6 +319,7 @@ class ArticleRepository(private val jdbc: JdbcTemplate) {
         )
     }
 
+    /** Projects a stored node row into the legacy content response. */
     private fun toDto(row: ContentNodeRow): ContentNodeDto =
         ContentNodeDto(
             id = row.id,

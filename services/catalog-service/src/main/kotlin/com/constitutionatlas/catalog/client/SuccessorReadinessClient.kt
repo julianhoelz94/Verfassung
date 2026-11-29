@@ -31,6 +31,10 @@ class SuccessorReadinessClient(@Value("\${content.api.url}") contentUrl: String,
         pinCitations(snapshot, authorization)
     }
 
+    /**
+     * Verifies that the attempt receipt identifies this version and settings revision, validates the content,
+     * and synchronizes its document citations.
+     */
     fun requireReady(version: UUID, attempt: UUID, settings: UUID, authorization: String? = null) {
         val request = client.get().uri("/versions/{version}/publish-receipt?attemptId={attempt}", version, attempt)
         authorization?.let { request.header("Authorization", it) }
@@ -39,6 +43,8 @@ class SuccessorReadinessClient(@Value("\${content.api.url}") contentUrl: String,
         OrderedContentRules.requireValid(OrderedContentRules.contentErrors(snapshot.roots))
         pinCitations(snapshot, authorization)
     }
+
+    /** Asks Document to synchronize citations for the snapshot generation when the content cites documents. */
     private fun pinCitations(snapshot: OrderedSnapshot, authorization: String?) {
         if (snapshot.documentCitations().isEmpty()) return
         val request = documents.post().uri("/versions/${snapshot.versionId}/citations/synchronize")

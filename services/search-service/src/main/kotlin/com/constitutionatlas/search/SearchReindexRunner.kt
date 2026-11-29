@@ -14,6 +14,10 @@ class SearchReindexRunner(
 ) : ApplicationRunner {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /**
+     * Rebuilds the index at startup when enabled and logs rebuild failures so application startup can
+     * continue.
+     */
     override fun run(args: ApplicationArguments) {
         try {
             val result = searchIndexService.reindex()

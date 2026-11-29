@@ -25,6 +25,7 @@ object BibtexCodec {
         "number", "pages", "doi", "isbn", "language", "abstract", "url",
     )
 
+    /** Checks custom field names and verifies that preserved TeX decodes to its paired normalized value. */
     fun validateExtra(extra: Map<String, String>) {
         val ordinary = extra.keys.filter { !it.startsWith(RAW) && !it.startsWith(VALUE) }
         require(ordinary.map(String::lowercase).distinct().size == ordinary.size) { "Additional bibliography field names must be unique regardless of case" }
@@ -44,6 +45,7 @@ object BibtexCodec {
         }
     }
 
+    /** Converts an entry to document metadata, preserving its source fields and collecting import warnings. */
     fun decode(entry: BibtexParser.Entry): Record {
         val fields = entry.fields.mapValues { text(it.value) }
         val warnings = mutableListOf<String>()
@@ -90,17 +92,21 @@ object BibtexCodec {
         return Record(title, bibliography.copy(extra = extra), sourceLink, description?.takeIf { it.length <= 10000 }, warnings)
     }
 
+    /** Flags invalid citation keys, external file references and unexpanded cross-references for import review. */
     private fun addEntryWarnings(key: String, fields: Map<String, String>, warnings: MutableList<String>) {
         if (!keyPattern.matches(key)) warnings.add("Choose a valid citation key before importing this entry.")
         if ("file" in fields) warnings.add("File references are retained as metadata. Upload attachment files separately.")
         if ("crossref" in fields || "xdata" in fields) warnings.add("Cross-references are retained as metadata; inherited fields are not expanded.")
     }
 
+    /** Exports document revisions as BibTeX, adding file references for supplied attachment paths. */
     fun encode(documents: List<DocumentDto>, attachmentPaths: Map<java.util.UUID, List<String>> = emptyMap()): String =
         BibtexWriter.encode(documents, attachmentPaths)
 
+    /** Converts a raw TeX field to normalized display text. */
     fun text(raw: String): String = BibtexText.text(raw)
 
+    /** Accepts HTTP and HTTPS source links with a nonblank host. */
     private fun validUrl(value: String): Boolean = runCatching {
         val uri = java.net.URI(value)
         uri.scheme in setOf("http", "https") && !uri.host.isNullOrBlank()

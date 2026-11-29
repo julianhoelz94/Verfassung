@@ -68,6 +68,7 @@ data class StoredServiceToken(
     val revokedAt: OffsetDateTime?,
 )
 
+/** Builds the service-token management view with its scopes, lifetime and usage metadata. */
 fun StoredServiceToken.toDto(): ServiceTokenDto =
     ServiceTokenDto(
         id = id,
@@ -79,6 +80,7 @@ fun StoredServiceToken.toDto(): ServiceTokenDto =
         revokedAt = revokedAt,
     )
 
+/** Represents this credential as a service actor with its token scopes and an empty role list. */
 fun StoredServiceToken.toUserDto(): UserDto =
     UserDto(
         id = id,
@@ -92,6 +94,7 @@ fun StoredServiceToken.toUserDto(): UserDto =
 
 @Repository
 class IdentityRepository(private val jdbc: JdbcTemplate) {
+    /** Looks up the stored role identifier by name. */
     fun findRoleId(name: String): UUID? =
         jdbc.query(
             "SELECT id FROM roles WHERE name = ?",
@@ -99,6 +102,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             name,
         ).firstOrNull()
 
+    /** Looks up an account using case-insensitive email matching. */
     fun findUserByEmail(email: String): StoredUser? =
         jdbc.query(
             "SELECT id, email, password_hash, enabled, created_at, language_preference FROM users WHERE lower(email) = lower(?)",
@@ -106,6 +110,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             email,
         ).firstOrNull()
 
+    /** Returns the stored account for an identifier, or null if it has been removed. */
     fun findUserById(id: UUID): StoredUser? =
         jdbc.query(
             "SELECT id, email, password_hash, enabled, created_at, language_preference FROM users WHERE id = ?",
@@ -121,12 +126,14 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             id,
         ).firstOrNull()
 
+    /** Lists stored accounts in email order for the administrator's directory. */
     fun listUsers(): List<StoredUser> =
         jdbc.query(
             "SELECT id, email, password_hash, enabled, created_at, language_preference FROM users ORDER BY email",
             userMapper,
         )
 
+    /** Creates an account with the supplied password hash and initial enabled state and returns its identifier. */
     fun insertUser(email: String, passwordHash: String, enabled: Boolean = true): UUID {
         val id = UUID.randomUUID()
         jdbc.update(
@@ -139,14 +146,17 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
         return id
     }
 
+    /** Replaces the account's stored password hash. */
     fun updatePasswordHash(userId: UUID, passwordHash: String) {
         jdbc.update("UPDATE users SET password_hash = ? WHERE id = ?", passwordHash, userId)
     }
 
+    /** Persists the account's preferred interface language. */
     fun updateLanguagePreference(userId: UUID, preference: String) {
         jdbc.update("UPDATE users SET language_preference = ? WHERE id = ?", preference, userId)
     }
 
+    /** Adds a role membership and tolerates an existing assignment. */
     fun assignRole(userId: UUID, roleId: UUID) {
         jdbc.update(
             """
@@ -158,6 +168,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
         )
     }
 
+    /** Returns the names of the roles assigned to an account. */
     fun rolesForUser(userId: UUID): List<String> =
         jdbc.query(
             """
@@ -171,6 +182,10 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             userId,
         )
 
+    /**
+     * Builds the account view with its roles and factor status. With a session hash, it also evaluates that
+     * session's authentication evidence.
+     */
     fun toUserDto(
         user: StoredUser,
         tokenHash: String? = null,
@@ -192,6 +207,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
         )
     }
 
+    /** Persists the session token hash, expiry and last activity together with its MFA and step-up timestamps. */
     fun insertSession(
         userId: UUID,
         tokenHash: String,
@@ -217,6 +233,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
         return id
     }
 
+    /** Resolves the token hash only to an enabled user whose session has not expired. */
     fun findUserByValidTokenHash(tokenHash: String): StoredUser? =
         jdbc.query(
             """
@@ -231,6 +248,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             tokenHash,
         ).firstOrNull()
 
+    /** Returns the database identifier of the session matching the hash. */
     fun findSessionIdByTokenHash(tokenHash: String): UUID? =
         jdbc.query(
             "SELECT id FROM sessions WHERE token_hash = ?",
@@ -238,6 +256,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             tokenHash,
         ).firstOrNull()
 
+    /** Reads the session's last recorded activity for the idle-timeout check. */
     fun lastSeenAt(tokenHash: String): Instant? =
         jdbc.query(
             "SELECT last_seen_at FROM sessions WHERE token_hash = ?",
@@ -245,10 +264,12 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             tokenHash,
         ).firstOrNull()
 
+    /** Records current activity for the session identified by its token hash. */
     fun touchSession(tokenHash: String) {
         jdbc.update("UPDATE sessions SET last_seen_at = NOW() WHERE token_hash = ?", tokenHash)
     }
 
+    /** Stores a new service credential's secret hash, scopes, creator and expiry. */
     fun insertServiceToken(
         name: String,
         tokenHash: String,
@@ -276,6 +297,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
         return id
     }
 
+    /** Replaces the scope list for the named, unrevoked service credential and reports whether a row matched. */
     fun replaceActiveServiceTokenScopes(name: String, scopes: List<String>): Boolean {
         val updated =
             jdbc.update { connection ->
@@ -294,6 +316,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
         return updated > 0
     }
 
+    /** Returns a service credential only while its hash matches and it is unrevoked and unexpired. */
     fun findValidServiceTokenByHash(tokenHash: String): StoredServiceToken? =
         jdbc.query(
             """
@@ -305,6 +328,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             tokenHash,
         ).firstOrNull()
 
+    /** Loads a service token's persisted state for administrative inspection. */
     fun findServiceTokenById(id: UUID): StoredServiceToken? =
         jdbc.query(
             """
@@ -316,6 +340,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             id,
         ).firstOrNull()
 
+    /** Looks up the named service token whose revocation timestamp is absent. */
     fun findActiveServiceTokenByName(name: String): StoredServiceToken? =
         jdbc.query(
             """
@@ -327,6 +352,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             name,
         ).firstOrNull()
 
+    /** Returns stored service tokens for the administrative inventory. */
     fun listServiceTokens(): List<StoredServiceToken> =
         jdbc.query(
             """
@@ -337,6 +363,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             serviceTokenMapper,
         )
 
+    /** Sets the expiry for the named, unrevoked service credential. */
     fun renewActiveServiceTokenExpiry(name: String, expiresAt: OffsetDateTime): Boolean =
         jdbc.update(
             "UPDATE service_tokens SET expires_at = ? WHERE name = ? AND revoked_at IS NULL",
@@ -344,6 +371,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             name,
         ) > 0
 
+    /** Replaces the secret hash and expiry for the specified unrevoked credential. */
     fun rotateServiceToken(id: UUID, tokenHash: String, expiresAt: OffsetDateTime): Boolean =
         jdbc.update(
             """
@@ -356,16 +384,21 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             id,
         ) > 0
 
+    /** Records when the service credential was last used. */
     fun touchServiceToken(id: UUID) {
         jdbc.update("UPDATE service_tokens SET last_used_at = NOW() WHERE id = ?", id)
     }
 
+    /** Marks the service credential revoked and reports whether the update matched. */
     fun revokeServiceToken(id: UUID): Boolean =
         jdbc.update(
             "UPDATE service_tokens SET revoked_at = NOW() WHERE id = ? AND revoked_at IS NULL",
             id,
         ) > 0
 
+    /**
+     * Lists the user's sessions in creation order, newest first, and marks the entry matching the current token.
+     */
     fun listSessions(userId: UUID, currentTokenHash: String): List<SessionInfoDto> =
         jdbc.query(
             """
@@ -385,6 +418,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             userId,
         )
 
+    /** Checks that the requested session belongs to the supplied account before revocation. */
     fun sessionBelongsToUser(sessionId: UUID, userId: UUID): Boolean {
         val count =
             jdbc.queryForObject(
@@ -396,22 +430,27 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
         return (count ?: 0) > 0
     }
 
+    /** Removes the session with this database identifier. */
     fun deleteSessionById(sessionId: UUID) {
         jdbc.update("DELETE FROM sessions WHERE id = ?", sessionId)
     }
 
+    /** Removes every session owned by the account. */
     fun deleteSessionsForUser(userId: UUID) {
         jdbc.update("DELETE FROM sessions WHERE user_id = ?", userId)
     }
 
+    /** Removes the account's sessions except the one identified by the supplied token hash. */
     fun deleteOtherSessions(userId: UUID, keepTokenHash: String) {
         jdbc.update("DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?", userId, keepTokenHash)
     }
 
+    /** Removes a session using the hash of its bearer credential. */
     fun deleteSessionByTokenHash(tokenHash: String) {
         jdbc.update("DELETE FROM sessions WHERE token_hash = ?", tokenHash)
     }
 
+    /** Deletes sessions past their absolute expiration or idle cutoff. */
     fun deleteExpiredSessions(idleCutoff: Instant) {
         jdbc.update(
             "DELETE FROM sessions WHERE expires_at < NOW() OR last_seen_at < ?",
@@ -419,6 +458,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
         )
     }
 
+    /** Reads the failure count and lockout deadline for a throttle key. */
     fun findThrottle(key: String): StoredThrottle? =
         jdbc.query(
             "SELECT failure_count, locked_until FROM login_throttle WHERE throttle_key = ?",
@@ -431,6 +471,10 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             key,
         ).firstOrNull()
 
+    /**
+     * Atomically records a failed attempt. Once the threshold is reached, the accumulated count selects a
+     * lockout duration.
+     */
     fun recordThrottleFailure(key: String, threshold: Int, lockoutSeconds: List<Long>) {
         jdbc.update(
             """
@@ -454,18 +498,22 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
         )
     }
 
+    /** Clears accumulated failures and lockout state for the throttle key. */
     fun clearThrottle(key: String) {
         jdbc.update("DELETE FROM login_throttle WHERE throttle_key = ?", key)
     }
 
+    /** Persists whether the specified account may authenticate. */
     fun setEnabled(userId: UUID, enabled: Boolean) {
         jdbc.update("UPDATE users SET enabled = ? WHERE id = ?", enabled, userId)
     }
 
+    /** Removes the account's current role assignments before a replacement. */
     fun clearRoles(userId: UUID) {
         jdbc.update("DELETE FROM user_roles WHERE user_id = ?", userId)
     }
 
+    /** Stores an invitation's token hash and expiry for the account. */
     fun insertInvite(userId: UUID, tokenHash: String, expiresAt: Instant): UUID {
         val id = UUID.randomUUID()
         jdbc.update(
@@ -481,6 +529,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
         return id
     }
 
+    /** Loads the invitation, including use and expiry timestamps, for the presented token hash. */
     fun findInviteByTokenHash(tokenHash: String): StoredInvite? =
         jdbc.query(
             "SELECT id, user_id, expires_at, used_at FROM invites WHERE token_hash = ?",
@@ -488,6 +537,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             tokenHash,
         ).firstOrNull()
 
+    /** Finds the most recent unused invite for an account. */
     fun findUnusedInvite(userId: UUID): StoredInvite? =
         jdbc.query(
             """
@@ -500,13 +550,16 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             userId,
         ).firstOrNull()
 
+    /** Deletes the account's outstanding invitations. */
     fun deleteUnusedInvites(userId: UUID) {
         jdbc.update("DELETE FROM invites WHERE user_id = ? AND used_at IS NULL", userId)
     }
 
+    /** Marks the invitation used only if it is still unused and unexpired. */
     fun consumeInvite(id: UUID): Boolean =
         jdbc.update("UPDATE invites SET used_at = NOW() WHERE id = ? AND used_at IS NULL AND expires_at > NOW()", id) == 1
 
+    /** Stores the hash and expiry of a registration confirmation token. */
     fun insertRegistrationVerification(userId: UUID, tokenHash: String, expiresAt: Instant) {
         jdbc.update("DELETE FROM registration_verifications WHERE user_id = ? AND used_at IS NULL", userId)
         jdbc.update(
@@ -518,6 +571,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
         )
     }
 
+    /** Retrieves the registration verification record matching a token hash. */
     fun findRegistrationVerification(tokenHash: String): StoredRegistrationVerification? =
         jdbc.query(
             "SELECT id, user_id, expires_at, used_at FROM registration_verifications WHERE token_hash = ?",
@@ -532,6 +586,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             tokenHash,
         ).firstOrNull()
 
+    /** Checks whether the user still has an unused registration verification. */
     fun hasPendingRegistration(userId: UUID): Boolean =
         jdbc.queryForObject(
             "SELECT EXISTS (SELECT 1 FROM registration_verifications WHERE user_id = ? AND used_at IS NULL)",
@@ -539,16 +594,19 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             userId,
         ) ?: false
 
+    /** Deletes the user's unused registration verification records. */
     fun deletePendingRegistrations(userId: UUID) {
         jdbc.update("DELETE FROM registration_verifications WHERE user_id = ? AND used_at IS NULL", userId)
     }
 
+    /** Claims a live, unused registration verification and reports whether this caller succeeded. */
     fun consumeRegistrationVerification(id: UUID): Boolean =
         jdbc.update(
             "UPDATE registration_verifications SET used_at = NOW() WHERE id = ? AND used_at IS NULL AND expires_at > NOW()",
             id,
         ) == 1
 
+    /** Stores a password reset token hash and its expiry for the account. */
     fun insertPasswordReset(userId: UUID, tokenHash: String, expiresAt: Instant): UUID {
         val id = UUID.randomUUID()
         jdbc.update(
@@ -564,6 +622,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
         return id
     }
 
+    /** Loads the password reset record matching the presented token hash. */
     fun findPasswordResetByTokenHash(tokenHash: String): StoredPasswordReset? =
         jdbc.query(
             "SELECT id, user_id, expires_at, used_at FROM password_resets WHERE token_hash = ?",
@@ -571,21 +630,27 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             tokenHash,
         ).firstOrNull()
 
+    /** Removes all outstanding password resets for the user. */
     fun deleteUnusedResets(userId: UUID) {
         jdbc.update("DELETE FROM password_resets WHERE user_id = ? AND used_at IS NULL", userId)
     }
 
+    /** Marks a live password reset used once and reports whether the update succeeded. */
     fun consumePasswordReset(id: UUID): Boolean =
         jdbc.update("UPDATE password_resets SET used_at = NOW() WHERE id = ? AND used_at IS NULL AND expires_at > NOW()", id) == 1
 
+    /** Checks whether the account has any registered WebAuthn credentials. */
     fun hasPasskeys(userId: UUID): Boolean =
         jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM passkey_credentials WHERE user_id = ?)", Boolean::class.java, userId) == true
 
+    /** Checks for an enrolled TOTP secret or a registered passkey. */
     fun hasSecondFactor(userId: UUID): Boolean = mfaEnabled(userId) || hasPasskeys(userId)
 
+    /** Checks whether the session has recorded a successful second factor. */
     fun sessionMfaVerified(tokenHash: String): Boolean =
         jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND mfa_verified_at IS NOT NULL)", Boolean::class.java, tokenHash) == true
 
+    /** Checks whether the account has an enrolled TOTP secret. */
     fun mfaEnabled(userId: UUID): Boolean {
         val count =
             jdbc.queryForObject(
@@ -596,6 +661,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
         return (count ?: 0) > 0
     }
 
+    /** Returns the encrypted enrolled TOTP secret, if one exists. */
     fun findMfaSecretCipher(userId: UUID): String? =
         jdbc.query(
             "SELECT totp_secret_cipher FROM user_mfa WHERE user_id = ?",
@@ -603,6 +669,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             userId,
         ).firstOrNull()
 
+    /** Stores the account's encrypted authenticator secret, replacing any prior enrollment. */
     fun upsertMfaSecret(userId: UUID, cipher: String) {
         jdbc.update(
             """
@@ -617,11 +684,13 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
         )
     }
 
+    /** Removes the account's TOTP enrollment and recovery codes. */
     fun deleteMfa(userId: UUID) {
         jdbc.update("DELETE FROM mfa_recovery_codes WHERE user_id = ?", userId)
         jdbc.update("DELETE FROM user_mfa WHERE user_id = ?", userId)
     }
 
+    /** Stores the hash of a new single-use recovery code for the account. */
     fun insertRecoveryCode(userId: UUID, codeHash: String): UUID {
         val id = UUID.randomUUID()
         jdbc.update(
@@ -636,6 +705,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
         return id
     }
 
+    /** Removes the account's existing recovery-code set. */
     fun deleteRecoveryCodes(userId: UUID) {
         jdbc.update("DELETE FROM mfa_recovery_codes WHERE user_id = ?", userId)
     }
@@ -648,6 +718,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             codeHash,
         ) == 1
 
+    /** Stores a time-limited MFA challenge bound to an account and purpose. */
     fun insertChallenge(
         userId: UUID,
         tokenHash: String,
@@ -675,6 +746,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
         return id
     }
 
+    /** Loads the MFA challenge identified by the hash of its presented token. */
     fun findChallengeByTokenHash(tokenHash: String): StoredMfaChallenge? =
         jdbc.query(
             """
@@ -686,17 +758,21 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             tokenHash,
         ).firstOrNull()
 
+    /** Attaches the encrypted, unconfirmed TOTP secret to the enrollment challenge. */
     fun setChallengePendingSecret(id: UUID, cipher: String) {
         jdbc.update("UPDATE mfa_challenges SET pending_secret_cipher = ? WHERE id = ?", cipher, id)
     }
 
+    /** Removes the specified MFA challenge. */
     fun deleteChallenge(id: UUID) {
         jdbc.update("DELETE FROM mfa_challenges WHERE id = ?", id)
     }
 
+    /** Deletes the still-live MFA challenge and reports whether this caller consumed it. */
     fun consumeChallenge(id: UUID): Boolean =
         jdbc.update("DELETE FROM mfa_challenges WHERE id = ? AND expires_at > NOW()", id) == 1
 
+    /** Drops the user's MFA challenges, optionally restricting deletion to one purpose. */
     fun deleteChallengesForUser(userId: UUID, purpose: String? = null) {
         if (purpose == null) {
             jdbc.update("DELETE FROM mfa_challenges WHERE user_id = ?", userId)
@@ -705,6 +781,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
         }
     }
 
+    /** Reads the session's most recent step-up verification time. */
     fun stepUpAt(tokenHash: String): Instant? =
         jdbc.query(
             "SELECT step_up_at FROM sessions WHERE token_hash = ?",
@@ -712,6 +789,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
             tokenHash,
         ).firstOrNull()
 
+    /** Records successful MFA and step-up at the same instant on this session. */
     fun markSessionMfa(tokenHash: String, at: Instant) {
         jdbc.update(
             "UPDATE sessions SET mfa_verified_at = ?, step_up_at = ? WHERE token_hash = ?",
@@ -721,6 +799,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
         )
     }
 
+    /** Clears MFA and step-up evidence on all sessions belonging to the account. */
     fun clearSessionMfa(userId: UUID) {
         jdbc.update(
             "UPDATE sessions SET mfa_verified_at = NULL, step_up_at = NULL WHERE user_id = ?",
@@ -753,6 +832,7 @@ class IdentityRepository(private val jdbc: JdbcTemplate) {
         )
     }
 
+    /** Converts a SQL scope array into a Kotlin list, treating a missing array as empty. */
     private fun scopesFrom(array: java.sql.Array?): List<String> {
         if (array == null) {
             return emptyList()

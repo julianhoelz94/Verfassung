@@ -21,5 +21,6 @@ data class IndexableArticle(
 )
 
 fun interface IndexSource {
+    /** Returns the complete published article inventory used to replace the search index. */
     fun loadPublishedArticles(): List<IndexableArticle>
 }

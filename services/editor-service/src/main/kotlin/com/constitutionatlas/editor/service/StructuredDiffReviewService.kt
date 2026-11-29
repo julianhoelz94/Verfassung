@@ -43,6 +43,10 @@ data class DiffReviewState(
 
 @Service
 class StructuredDiffReviewService(private val sources: StructuredSourceClient, private val repository: StructuredDiffReviewRepository, private val sessions: EditorRepository, private val drafts: StructuredDraftRepository) {
+    /**
+     * Recomputes candidates from the pinned source and current draft. It rejects stale generations and
+     * marks prior decisions for recheck when their fingerprint or algorithm version changes.
+     */
     @Transactional
     fun refresh(preview: StructuredDraftPreview): DiffReviewState {
         drafts.lockSession(preview.sessionId)
@@ -73,6 +77,10 @@ class StructuredDiffReviewService(private val sources: StructuredSourceClient, p
         return state(pin, items, repository.decisions(preview.sessionId))
     }
 
+    /**
+     * Saves a decision for the matching draft generation and candidate fingerprint. Links must refer to
+     * valid saved change rows, and acknowledgment requires reviewer privileges.
+     */
     @Transactional
     fun decide(preview: StructuredDraftPreview, write: DiffReviewDecisionWrite, reviewer: Boolean): DiffReviewState {
         val current = refresh(preview)
@@ -89,6 +97,10 @@ class StructuredDiffReviewService(private val sources: StructuredSourceClient, p
         return state(DiffReviewPin(current.sourceVersionId, current.sourceGeneration, current.settingsRevisionId, current.draftGeneration, current.algorithmVersion), current.candidates, repository.decisions(preview.sessionId))
     }
 
+    /**
+     * Refreshes candidates and blocks approval while any decision is unresolved or lacks its required
+     * acknowledgment.
+     */
     @Transactional
     fun requireComplete(preview: StructuredDraftPreview) {
         val current = refresh(preview)
@@ -139,6 +151,7 @@ class StructuredDiffReviewService(private val sources: StructuredSourceClient, p
         }
     }
 
+    /** Checks that saved change rows cover the candidate's source and target logical identities. */
     private fun validateRows(sessionId: UUID, item: DiffItem, ids: List<UUID>) {
         val rows = sessions.changeRecord(sessionId)?.changes.orEmpty().mapNotNull { row -> row.id?.let { it to row } }.toMap()
         require(ids.isNotEmpty() && ids.all { it in rows }) { "Linked amendment rows must belong to the saved change record" }
@@ -150,8 +163,11 @@ class StructuredDiffReviewService(private val sources: StructuredSourceClient, p
         }
     }
 
+    /** Projects the stored pin, candidates and decisions into a review summary and its outstanding count. */
     private fun state(pin: DiffReviewPin, items: List<DiffItem>, decisions: List<DiffDecisionRow>): DiffReviewState {
         val byKey = decisions.associateBy { it.key }
+
+        /** Tests whether the candidate's decision meets linking, ambiguity and acknowledgment requirements. */
         fun resolved(item: DiffItem): Boolean {
             val decision = byKey[item.key] ?: return false
             return (decision.status == "linked" && (!item.ambiguous || (decision.reviewerAcknowledged && decision.linkedRowIds.size > 1))) ||
@@ -167,8 +183,11 @@ class StructuredDiffReviewService(private val sources: StructuredSourceClient, p
         )
     }
 
+    /** Carries source revision identities through text splits and merges for the comparison engine. */
     private fun textAncestry(roots: List<DraftNode>, operations: List<com.constitutionatlas.editor.api.DraftOperation>): Map<UUID, List<UUID>> {
         val ancestry = mutableMapOf<UUID, List<UUID>>()
+
+        /** Seeds each source text identity with its original revision. */
         fun visit(node: DraftNode) {
             node.content.forEach { entry ->
                 if (entry.node != null) {
@@ -188,7 +207,10 @@ class StructuredDiffReviewService(private val sources: StructuredSourceClient, p
         return ancestry
     }
 
+    /** Converts the draft subtree into the ordered diff model, using draft IDs for new occurrences. */
     private fun asDiffNode(node: DraftNode, ancestry: Map<UUID, List<UUID>>): DiffNode = DiffNode(node.logicalId, node.revisionId, node.occurrenceId ?: node.draftId, node.kind, node.label, node.title, node.content.map { asDiffEntry(it, ancestry) })
+
+    /** Projects a child or text entry with its rich content and revision ancestry for comparison. */
     private fun asDiffEntry(entry: DraftEntry, ancestry: Map<UUID, List<UUID>>): DiffEntry = when (entry.type) {
         "child" -> DiffEntry.Child(asDiffNode(requireNotNull(entry.node), ancestry))
         "text" -> DiffEntry.Text(requireNotNull(entry.logicalId ?: entry.draftId), entry.revisionId, entry.occurrenceId ?: entry.draftId, requireNotNull(entry.text), entry.logicalId?.let { ancestry[it] }.orEmpty(), listOf(entry.format, entry.table, entry.footnoteLabel, entry.references, entry.annotation).let { if (entry.marks.isEmpty()) it else it + listOf(entry.marks) }.let { if (entry.lineBreaksBefore == 0) it else it + entry.lineBreaksBefore }.toString())

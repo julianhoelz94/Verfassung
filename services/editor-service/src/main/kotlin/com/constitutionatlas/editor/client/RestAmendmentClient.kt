@@ -59,12 +59,16 @@ data class AmendmentDiffDecisionRequest(
 )
 
 interface AmendmentClient {
+    /** Looks up the amendment record used by the editor's publication workflow. */
     fun getAmendment(id: UUID, authorization: String?): LinkedAmendment?
 
+    /** Creates a change record for the constitution under the caller's authorization. */
     fun createAmendment(constitutionId: UUID, record: ChangeRecordRequest, authorization: String?): LinkedAmendment
 
+    /** Requests review status recalculation for the specified legal version. */
     fun refreshReviewStatus(constitutionId: UUID, legalVersionId: UUID, authorization: String?)
 
+    /** Binds the amendment to its source and target version IDs. */
     fun linkTarget(
         amendmentId: UUID,
         sourceVersionId: UUID,
@@ -72,10 +76,13 @@ interface AmendmentClient {
         authorization: String?,
     )
 
+    /** Publishes the linked change record in Amendment. */
     fun publishAmendment(amendmentId: UUID, authorization: String?)
 
+    /** Reads amendment diff review when the client supports it. */
     fun diffReview(amendmentId: UUID, authorization: String?): AmendmentDiffReviewSnapshot? = null
 
+    /** Submits an amendment diff decision when the client supports review writes. */
     fun decideDiff(amendmentId: UUID, decision: AmendmentDiffDecisionRequest, authorization: String?) {}
 }
 
@@ -84,6 +91,7 @@ class RestAmendmentClient(
 ) : AmendmentClient {
     private val client: RestClient = timedRestClient(amendmentUrl)
 
+    /** Reads an amendment over HTTP and treats a missing record as null. */
     override fun getAmendment(id: UUID, authorization: String?): LinkedAmendment? =
         try {
             val request = client.get().uri("/amendments/{id}", id)
@@ -99,6 +107,7 @@ class RestAmendmentClient(
             throw DownstreamException("amendment lookup failed", ex)
         }
 
+    /** Posts the change record and requires Amendment to return the created record. */
     override fun createAmendment(constitutionId: UUID, record: ChangeRecordRequest, authorization: String?): LinkedAmendment =
         try {
             val request = client.post().uri("/constitutions/{id}/amendments", constitutionId)
@@ -110,6 +119,7 @@ class RestAmendmentClient(
             throw DownstreamException("amendment create failed", ex)
         }
 
+    /** Sends the legal version ID to Amendment to refresh its review status. */
     override fun refreshReviewStatus(constitutionId: UUID, legalVersionId: UUID, authorization: String?) {
         try {
             val request = client.post().uri("/constitutions/{id}/amendments/refresh-review-status", constitutionId)
@@ -121,6 +131,7 @@ class RestAmendmentClient(
         }
     }
 
+    /** Sends both version IDs to Amendment to link the successor to its source. */
     override fun linkTarget(
         amendmentId: UUID,
         sourceVersionId: UUID,
@@ -146,6 +157,7 @@ class RestAmendmentClient(
         }
     }
 
+    /** Requests publication and propagates a downstream failure to the editor. */
     override fun publishAmendment(amendmentId: UUID, authorization: String?) {
         try {
             val request = client.post().uri("/amendments/{id}/publish", amendmentId)
@@ -156,6 +168,7 @@ class RestAmendmentClient(
         }
     }
 
+    /** Fetches the published-side review candidates for transferring editor decisions. */
     override fun diffReview(amendmentId: UUID, authorization: String?): AmendmentDiffReviewSnapshot? = try {
         val request = client.get().uri("/amendments/{id}/diff-review", amendmentId)
         authorize(request, authorization)
@@ -164,6 +177,7 @@ class RestAmendmentClient(
         throw DownstreamException("amendment diff review failed", ex)
     }
 
+    /** Posts the mapped decision to the amendment's diff review. */
     override fun decideDiff(amendmentId: UUID, decision: AmendmentDiffDecisionRequest, authorization: String?) {
         try {
             val request = client.post().uri("/amendments/{id}/diff-review/decisions", amendmentId).contentType(MediaType.APPLICATION_JSON)
@@ -174,6 +188,7 @@ class RestAmendmentClient(
         }
     }
 
+    /** Forwards the caller's Authorization header when supplied. */
     private fun authorize(spec: RestClient.RequestHeadersSpec<*>, authorization: String?) {
         if (!authorization.isNullOrBlank()) {
             spec.header("Authorization", authorization)
@@ -183,6 +198,7 @@ class RestAmendmentClient(
 
 @Configuration
 class AmendmentClientConfig {
+    /** Creates the HTTP client for the configured Amendment endpoint. */
     @Bean
     @ConditionalOnMissingBean(AmendmentClient::class)
     fun amendmentClient(

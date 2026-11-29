@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController
 @Import(JsonReadLimits::class)
 class ContentServiceApplication
 
+/** Starts the Content API with the supplied Spring Boot arguments. */
 fun main(args: Array<String>) {
     runApplication<ContentServiceApplication>(*args)
 }
@@ -19,6 +20,7 @@ fun main(args: Array<String>) {
 @RestController
 @RequestMapping("/internal")
 class InternalController {
+    /** Returns the content service identity and its liveness status. */
     @GetMapping("/ping")
     fun ping(): Map<String, String> = mapOf("service" to "content-service", "status" to "ok")
 }

@@ -51,6 +51,7 @@ private data class CatalogVersionListItem(
     val legalPredecessorVersionId: UUID? = null,
     val editorialPredecessorVersionId: UUID? = null,
 ) {
+    /** Projects a listed version into the published Catalog view for its parent constitution. */
     fun toVersion(constitutionId: UUID) = CatalogVersion(
         id = id,
         constitutionId = constitutionId,
@@ -69,8 +70,10 @@ private data class CatalogVersionListItem(
 }
 
 interface CatalogClient {
+    /** Reads the source version metadata used in editing and publication. */
     fun getVersion(versionId: UUID): CatalogVersion
 
+    /** Requests a draft successor with the given predecessor and hop kind. */
     fun createDraftVersion(
         constitutionId: UUID,
         versionLabel: String,
@@ -81,8 +84,10 @@ interface CatalogClient {
         publicationComment: String? = null,
     ): CatalogVersion
 
+    /** Lists versions of a constitution for the requested Catalog listing. */
     fun listVersions(constitutionId: UUID, listing: String = "all"): List<CatalogVersion>
 
+    /** Publishes a Catalog version and returns its resulting state. */
     fun publishVersion(versionId: UUID): CatalogVersion
 }
 
@@ -92,6 +97,7 @@ class RestCatalogClient(
 ) : CatalogClient {
     private val client: RestClient = timedRestClient(catalogUrl)
 
+    /** Fetches a version by ID and translates Catalog lookup failures into editor errors. */
     override fun getVersion(versionId: UUID): CatalogVersion {
         val body = try {
             client.get()
@@ -109,6 +115,7 @@ class RestCatalogClient(
         return body
     }
 
+    /** Sends successor metadata to Catalog and preserves its conflict code when available. */
     override fun createDraftVersion(
         constitutionId: UUID,
         versionLabel: String,
@@ -151,6 +158,7 @@ class RestCatalogClient(
         }
     }
 
+    /** Reads the requested version listing from the configured Catalog service. */
     override fun listVersions(constitutionId: UUID, listing: String): List<CatalogVersion> =
         try {
             val request = client.get()
@@ -165,6 +173,7 @@ class RestCatalogClient(
             throw DownstreamException("catalog list versions failed", ex)
         }
 
+    /** Posts the publish command and requires the updated version in the response. */
     override fun publishVersion(versionId: UUID): CatalogVersion {
         try {
             val request = client.post().uri("/versions/{id}/publish", versionId)
@@ -178,6 +187,7 @@ class RestCatalogClient(
         }
     }
 
+    /** Applies the configured downstream bearer credential when present. */
     private fun authorize(spec: RestClient.RequestHeadersSpec<*>) {
         if (!bearerToken.isNullOrBlank()) {
             spec.header("Authorization", bearerHeader(bearerToken))
@@ -188,6 +198,7 @@ class RestCatalogClient(
         private val VERSION_LIST = object : ParameterizedTypeReference<List<CatalogVersionListItem>>() {}
         private val objectMapper = JsonMapper()
 
+        /** Extracts a textual domain code from a Catalog error, returning null for malformed responses. */
         private fun parseConflictCode(body: String): String? =
             try {
                 objectMapper.readTree(body)?.get("code")?.takeIf { it.isTextual }?.textValue()
@@ -199,6 +210,7 @@ class RestCatalogClient(
 
 @Configuration
 class CatalogClientConfig {
+    /** Configures Catalog access with the endpoint and optional downstream bearer token. */
     @Bean
     @ConditionalOnMissingBean(CatalogClient::class)
     fun catalogClient(

@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Configuration
 
 @Configuration
 class OpenApiConfig {
+    /** Describes the Identity API and its opaque bearer-session scheme for generated API documentation. */
     @Bean
     fun identityOpenApi(): OpenAPI =
         OpenAPI()

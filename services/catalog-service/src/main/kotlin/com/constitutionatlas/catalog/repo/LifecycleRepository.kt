@@ -9,6 +9,7 @@ import java.util.UUID
 
 @Repository
 class LifecycleRepository(private val jdbc: JdbcTemplate) {
+    /** Lists one constitution's events chronologically with the most recent evidence revision for each. */
     fun events(constitutionId: UUID): List<LifecycleEvent> =
         jdbc.query(
             """
@@ -35,6 +36,7 @@ class LifecycleRepository(private val jdbc: JdbcTemplate) {
             constitutionId,
         )
 
+    /** Lists a country's constitution events chronologically with each event's latest note and source. */
     fun countryEvents(isoCode: String): List<LifecycleEvent> =
         jdbc.query(
             """
@@ -63,6 +65,7 @@ class LifecycleRepository(private val jdbc: JdbcTemplate) {
             isoCode.uppercase(),
         )
 
+    /** Appends a dated constitution lifecycle event with its certainty, supporting evidence and author. */
     fun insert(constitutionId: UUID, eventType: String, eventDate: LocalDate, sourceUrl: String?, note: String?, dateCertainty: String, actorId: UUID): LifecycleEvent {
         val id = UUID.randomUUID()
         jdbc.update(
@@ -83,6 +86,7 @@ class LifecycleRepository(private val jdbc: JdbcTemplate) {
         return LifecycleEvent(id, constitutionId, eventType, eventDate, sourceUrl, note, dateCertainty)
     }
 
+    /** Locks the event and appends a new evidence revision only if the expected revision is current. */
     fun reviseEvidence(constitutionId: UUID, eventId: UUID, note: String?, sourceUrl: String?, expectedRevisionId: UUID?, actorId: UUID): LifecycleEvent {
         jdbc.query("SELECT id FROM constitution_lifecycle_events WHERE id = ? AND constitution_id = ? FOR UPDATE", { rs, _ -> rs.getObject("id", UUID::class.java) }, eventId, constitutionId)
         val event = events(constitutionId).find { it.id == eventId } ?: throw com.constitutionatlas.platform.NotFoundException("Lifecycle event not found")

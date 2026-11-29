@@ -8,6 +8,7 @@ import org.springframework.web.client.RestClientResponseException
 import java.util.UUID
 
 interface ProvisionScope {
+    /** Requires every selected logical unit to exist in the specified source version. */
     fun requireUnits(versionId: UUID, logicalUnitIds: List<UUID>)
 }
 
@@ -17,6 +18,7 @@ class ProvisionScopeClient(
 ) : ProvisionScope {
     private val content = timedRestClient(contentUrl)
 
+    /** Resolves each logical unit against Content and reports a missing unit as a provision-scope conflict. */
     override fun requireUnits(versionId: UUID, logicalUnitIds: List<UUID>) {
         logicalUnitIds.forEach { logicalId ->
             try {

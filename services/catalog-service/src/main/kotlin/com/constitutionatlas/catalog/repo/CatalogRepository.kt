@@ -16,16 +16,22 @@ import java.util.UUID
 
 @Repository
 class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tools.jackson.databind.ObjectMapper) {
+    /** Records the import job that must authorize publication of this version. */
     fun holdImportedVersion(versionId: UUID, jobId: UUID) {
         jdbc.update("INSERT INTO import_publication_holds (version_id, import_job_id) VALUES (?, ?)", versionId, jobId)
     }
 
+    /** Returns the job holding this version for import publication, if any. */
     fun importHold(versionId: UUID): UUID? = jdbc.query(
         "SELECT import_job_id FROM import_publication_holds WHERE version_id = ?",
         { rs, _ -> rs.getObject("import_job_id", UUID::class.java) },
         versionId,
     ).firstOrNull()
 
+    /**
+     * Lists countries by name, counting published legal versions once each. The latest version ID points
+     * to its published editorial tip.
+     */
     fun listCountries(): List<CountrySummary> =
         jdbc.query(
             """
@@ -84,6 +90,7 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
             countryListMapper,
         )
 
+    /** Looks up a country by uppercased ISO code and loads its directly attached constitutions. */
     fun findCountryDetail(isoCode: String): CountryDetail? {
         val country = jdbc.query(
             """
@@ -98,6 +105,7 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
         return CountryDetail(country.id, country.isoCode, country.name, listConstitutions(country.id))
     }
 
+    /** Lists a jurisdiction's constitutions by title with their public versions, outlines and lifecycle states. */
     fun listConstitutions(jurisdictionId: UUID): List<ConstitutionSummary> = jdbc.query(
         """
         SELECT id, slug, title, predecessor_constitution_id, interim
@@ -130,6 +138,7 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
         )
     }
 
+    /** Returns one public summary per published legal version, using its latest published editorial revision. */
     fun listPublishedPublicVersions(constitutionId: UUID): List<VersionSummary> {
         val tipId = findLegalTipEditorialTipId(constitutionId, publishedOnly = true)
         val versions =
@@ -175,6 +184,7 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
         }
     }
 
+    /** Returns each published revision, including editorial corrections, with its current published editorial tip. */
     fun listAllPublishedVersions(constitutionId: UUID): List<VersionSummary> {
         val tipId = findLegalTipEditorialTipId(constitutionId, publishedOnly = true)
         val versions =
@@ -215,6 +225,7 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
         }
     }
 
+    /** Finds an editorial revision with no successor for the legal version, optionally considering only published revisions. */
     fun findEditorialTipId(legalVersionId: UUID, publishedOnly: Boolean = false): UUID? {
         val publishedClause = if (publishedOnly) "AND cv.publication_status = 'published'" else ""
         val successorPublished = if (publishedOnly) "AND successor.publication_status = 'published'" else ""
@@ -239,11 +250,13 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
         ).firstOrNull()
     }
 
+    /** Resolves the current legal identity and then its editorial tip using the same publication filter. */
     fun findLegalTipEditorialTipId(constitutionId: UUID, publishedOnly: Boolean = false): UUID? {
         val legalId = findLegalTipId(constitutionId, publishedOnly) ?: return null
         return findEditorialTipId(legalId, publishedOnly)
     }
 
+    /** Finds the constitution's legal version without a legal successor under the selected publication filter. */
     fun findLegalTipId(constitutionId: UUID, publishedOnly: Boolean = false): UUID? {
         val publishedLegal = if (publishedOnly) "AND legal.publication_status = 'published'" else ""
         val publishedSuc = if (publishedOnly) "AND suc.publication_status = 'published'" else ""
@@ -270,9 +283,11 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
         ).firstOrNull()
     }
 
+    /** Returns the current published editorial revision of the constitution's published legal tip. */
     fun findChainTipId(constitutionId: UUID): UUID? =
         findLegalTipEditorialTipId(constitutionId, publishedOnly = true)
 
+    /** Returns the constitution owning a version, or null if the version does not exist. */
     fun findVersionConstitutionId(versionId: UUID): UUID? =
         jdbc.query(
             "SELECT constitution_id FROM constitution_versions WHERE id = ?",
@@ -280,6 +295,7 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
             versionId,
         ).firstOrNull()
 
+    /** Checks whether the given ID identifies a stored constitution. */
     fun constitutionExists(constitutionId: UUID): Boolean {
         val count = jdbc.queryForObject(
             "SELECT COUNT(*) FROM constitutions WHERE id = ?",
@@ -289,6 +305,7 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
         return (count ?: 0) > 0
     }
 
+    /** Locks the constitution row for the current transaction and reports whether it exists. */
     fun lockConstitution(constitutionId: UUID): Boolean =
         jdbc.query(
             "SELECT id FROM constitutions WHERE id = ? FOR UPDATE",
@@ -296,6 +313,7 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
             constitutionId,
         ).isNotEmpty()
 
+    /** Finds a country's ID and name using its case-normalized ISO code. */
     fun findCountrySummary(isoCode: String): CountrySummary? =
         jdbc.query(
             "SELECT id, iso_code, name FROM countries WHERE iso_code = ?",
@@ -303,6 +321,7 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
             isoCode.uppercase(),
         ).firstOrNull()
 
+    /** Assigns a country ID and stores its ISO code in uppercase. */
     fun insertCountry(isoCode: String, name: String): CountrySummary {
         val id = UUID.randomUUID()
         jdbc.update(
@@ -314,6 +333,7 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
         return CountrySummary(id, isoCode.uppercase(), name)
     }
 
+    /** Resolves both current slugs and historical aliases within one jurisdiction. */
     fun findConstitutionId(jurisdictionId: UUID, slug: String): UUID? =
         jdbc.query(
             "SELECT constitution_id AS id FROM constitution_slug_aliases WHERE jurisdiction_id = ? AND slug = ? UNION SELECT id FROM constitutions WHERE jurisdiction_id = ? AND slug = ?",
@@ -324,6 +344,7 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
             slug,
         ).firstOrNull()
 
+    /** Returns the jurisdiction that directly owns the constitution. */
     fun constitutionJurisdictionId(constitutionId: UUID): UUID? =
         jdbc.query(
             "SELECT jurisdiction_id FROM constitutions WHERE id = ?",
@@ -331,12 +352,18 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
             constitutionId,
         ).firstOrNull()
 
+    /** Returns the displayed status on the given date, marking approximate events as uncertain. */
     fun lifecycleStatus(constitutionId: UUID, on: java.time.LocalDate = java.time.LocalDate.now()): String =
         lifecycleState(constitutionId, on, showApproximateAsUncertain = true)
 
+    /** Returns the legal state implied by the last event on or before the given date, including approximate dates. */
     fun lifecycleLegalStatus(constitutionId: UUID, on: java.time.LocalDate): String =
         lifecycleState(constitutionId, on, showApproximateAsUncertain = false)
 
+    /**
+     * Uses the most recent event on or before the requested date, returning unknown when no event
+     * applies. Display status can mark an approximate event as uncertain.
+     */
     private fun lifecycleState(constitutionId: UUID, on: java.time.LocalDate, showApproximateAsUncertain: Boolean): String =
         jdbc.query(
             """
@@ -360,6 +387,7 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
             }
         } ?: "unknown"
 
+    /** Creates the jurisdiction's constitution with its predecessor and interim status. */
     fun insertConstitution(jurisdictionId: UUID, slug: String, title: String, predecessorId: UUID?, interim: Boolean): UUID {
         val id = UUID.randomUUID()
         jdbc.update(
@@ -375,6 +403,7 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
         return id
     }
 
+    /** Installs the default article node kind for a new constitution. */
     fun insertDefaultOutline(constitutionId: UUID) {
         jdbc.update(
             """
@@ -388,6 +417,7 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
         )
     }
 
+    /** Reconstructs the ordered node kinds and their permitted child kinds from the outline tables. */
     fun findOutline(constitutionId: UUID): ContentOutlineDto {
         val edges = jdbc.query(
             """
@@ -436,6 +466,7 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
         return ContentOutlineDto(kinds)
     }
 
+    /** Returns IDs for every version of the constitution regardless of publication status. */
     fun listAllVersionIds(constitutionId: UUID): List<UUID> =
         jdbc.query(
             "SELECT id FROM constitution_versions WHERE constitution_id = ?",
@@ -443,6 +474,7 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
             constitutionId,
         )
 
+    /** Rebuilds the constitution's node kinds and child-kind edges in the supplied order. */
     fun replaceOutline(constitutionId: UUID, kinds: List<OutlineKindWrite>) {
         jdbc.update("DELETE FROM constitution_node_kind_edges WHERE constitution_id = ?", constitutionId)
         jdbc.update("DELETE FROM constitution_node_kinds WHERE constitution_id = ?", constitutionId)
@@ -491,6 +523,7 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
         }
     }
 
+    /** Checks for a duplicate version label within this constitution. */
     fun versionLabelExists(constitutionId: UUID, versionLabel: String): Boolean {
         val count = jdbc.queryForObject(
             "SELECT COUNT(*) FROM constitution_versions WHERE constitution_id = ? AND version_label = ?",
@@ -501,6 +534,7 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
         return (count ?: 0) > 0
     }
 
+    /** Persists a draft with both predecessor axes and records a separate source when a URL or gazette reference exists. */
     fun insertDraftVersion(
         id: UUID,
         constitutionId: UUID,
@@ -559,12 +593,14 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
         return id
     }
 
+    /** Marks the version published and reports whether a matching row was updated. */
     fun publishVersion(versionId: UUID): Boolean =
         jdbc.update(
             "UPDATE constitution_versions SET publication_status = 'published' WHERE id = ?",
             versionId,
         ) > 0
 
+    /** Projects a stored version into the creation response, including its legal and editorial ancestry. */
     fun findVersionCreated(versionId: UUID): VersionCreated? =
         findVersion(versionId)?.let {
             VersionCreated(
@@ -582,6 +618,7 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: tool
             )
         }
 
+    /** Loads a version's ancestry, current editorial tip, jurisdiction and source evidence. */
     fun findVersion(versionId: UUID): VersionDetail? =
         jdbc.query(
             """

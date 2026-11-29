@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component
 import java.util.UUID
 
 interface AuditClient {
+    /** Records an action against an entity with the actor identity and event-specific payload. */
     fun record(
         action: String,
         entityType: String,
@@ -20,6 +21,7 @@ interface AuditClient {
 class AuthAudit(
     private val auditClient: AuditClient,
 ) {
+    /** Adds request correlation, client IP and a bounded user agent to an authentication audit event. */
     fun record(
         action: String,
         entityId: UUID,
@@ -40,6 +42,7 @@ class AuthAudit(
         auditClient.record(action, "user", entityId, actorId, actorEmail, payload)
     }
 
+    /** Records an MFA change with the affected account as both actor and subject. */
     fun recordMfaChange(
         actorId: UUID,
         actorEmail: String,

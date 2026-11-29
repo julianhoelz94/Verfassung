@@ -21,8 +21,10 @@ class EditorRepository(
     private val jdbc: JdbcTemplate,
     private val objectMapper: ObjectMapper,
 ) {
+    /** Tests whether the session has a pinned structured source. */
     fun hasStructuredDraft(sessionId: UUID): Boolean = (jdbc.queryForObject("SELECT COUNT(*) FROM structured_draft_sources WHERE session_id = ?", Int::class.java, sessionId) ?: 0) > 0
 
+    /** Creates an open edit session for the actor and source version and returns its ID. */
     fun insertSession(actorId: UUID, versionId: UUID, hopKind: String?): UUID {
         val id = UUID.randomUUID()
         jdbc.update(
@@ -36,6 +38,7 @@ class EditorRepository(
         return id
     }
 
+    /** Loads the session with its revision count, or null when the ID is unknown. */
     fun findSession(sessionId: UUID): EditSessionDto? {
         val session = jdbc.query(
             """
@@ -63,6 +66,7 @@ class EditorRepository(
         return session.copy(revisionCount = revisionCount)
     }
 
+    /** Lists non-discarded sessions in descending update order, filtering archive state before pagination. */
     fun listSessions(status: EditSessionStatus?, openedBy: UUID?, versionId: UUID?, limit: Int, offset: Int, archived: Boolean = false): List<EditSessionSummaryDto> {
         val sql = StringBuilder(
             """
@@ -106,6 +110,7 @@ class EditorRepository(
         }, *args.toTypedArray())
     }
 
+    /** Appends the draft change payload and updates the session's modification time. */
     fun insertChange(sessionId: UUID, articleId: UUID?, changeKind: String, payload: Any) {
         jdbc.update(
             """
@@ -121,6 +126,7 @@ class EditorRepository(
         jdbc.update("UPDATE edit_sessions SET updated_at = NOW() WHERE id = ?", sessionId)
     }
 
+    /** Returns the next revision number after the highest sequence for this session. */
     fun nextRevisionSequence(sessionId: UUID): Int {
         val max = jdbc.queryForObject(
             "SELECT COALESCE(MAX(sequence), 0) FROM edit_revisions WHERE session_id = ?",
@@ -130,6 +136,7 @@ class EditorRepository(
         return max + 1
     }
 
+    /** Stores the serialized snapshot at the supplied session sequence. */
     fun insertRevision(sessionId: UUID, sequence: Int, snapshot: Any) {
         jdbc.update(
             """
@@ -143,6 +150,7 @@ class EditorRepository(
         )
     }
 
+    /** Finds the most recently updated in-progress session for the same actor, version and hop kind. */
     fun findOpenSession(actorId: UUID, versionId: UUID, hopKind: String?): UUID? {
         val statuses = EditSessionStatus.inProgress
         val placeholders = statuses.joinToString(",") { "?" }
@@ -158,10 +166,12 @@ class EditorRepository(
         ).firstOrNull()
     }
 
+    /** Sets or clears the archive timestamp, preserving the original timestamp on repeated archive requests. */
     fun setArchived(sessionId: UUID, archived: Boolean) {
         jdbc.update("UPDATE edit_sessions SET archived_at = CASE WHEN ? THEN COALESCE(archived_at, NOW()) ELSE NULL END WHERE id = ?", archived, sessionId)
     }
 
+    /** Persists the workflow state and touches the session's modification time. */
     fun updateStatus(sessionId: UUID, status: EditSessionStatus) {
         jdbc.update(
             "UPDATE edit_sessions SET status = ?, updated_at = NOW() WHERE id = ?",
@@ -170,16 +180,19 @@ class EditorRepository(
         )
     }
 
+    /** Trims and stores the editorial publication comment. */
     fun recordPublishComment(sessionId: UUID, comment: String) {
         jdbc.update("UPDATE edit_sessions SET publish_comment = ?, updated_at = NOW() WHERE id = ?", comment.trim(), sessionId)
     }
 
+    /** Reads the saved publication comment, if present. */
     fun publishComment(sessionId: UUID): String? = jdbc.query(
         "SELECT publish_comment FROM edit_sessions WHERE id = ?",
         { rs, _ -> rs.getString("publish_comment") },
         sessionId,
     ).firstOrNull()
 
+    /** Stores the legal amendment request as JSON on the session. */
     fun recordChangeRecord(sessionId: UUID, record: ChangeRecordRequest) {
         val stable = record.copy(changes = record.changes.map { change -> change.copy(id = change.id ?: UUID.randomUUID()) })
         jdbc.update(
@@ -189,12 +202,14 @@ class EditorRepository(
         )
     }
 
+    /** Reads the legal amendment request previously saved for publication. */
     fun changeRecord(sessionId: UUID): ChangeRecordRequest? = jdbc.query(
         "SELECT change_record::text FROM edit_sessions WHERE id = ?",
         { rs, _ -> rs.getString(1)?.let { objectMapper.readValue(it, ChangeRecordRequest::class.java) } },
         sessionId,
     ).firstOrNull()
 
+    /** Returns the most recent revision's serialized snapshot. */
     fun latestSnapshot(sessionId: UUID): String? =
         jdbc.query(
             """
@@ -208,6 +223,7 @@ class EditorRepository(
             sessionId,
         ).firstOrNull()
 
+    /** Returns the newest saved title and body for each edited article. */
     fun listLatestDrafts(sessionId: UUID): List<DraftArticleDto> =
         jdbc.query(
             """
@@ -228,6 +244,7 @@ class EditorRepository(
             sessionId,
         )
 
+    /** Records an event with its serialized payload and optional delivery timestamp. */
     fun insertOutboxEvent(
         sessionId: UUID,
         eventName: String,
@@ -249,6 +266,7 @@ class EditorRepository(
         return id
     }
 
+    /** Reconstructs publication details from the latest session publication event. */
     fun findPublishedPreview(sessionId: UUID): PublishedPreview? =
         jdbc.query(
             """
@@ -280,6 +298,7 @@ class EditorRepository(
             DomainEvents.VERSION_PUBLISHED,
         ).firstOrNull()
 
+    /** Reads the latest search reindex event to determine delivery status. */
     fun searchIndexStatus(sessionId: UUID): SearchIndexStatus? {
         val row = jdbc.query(
             """
@@ -304,6 +323,7 @@ class EditorRepository(
         return SearchIndexStatus.PENDING
     }
 
+    /** Reports the delivery state of the most recent amendment action. */
     fun amendmentActionStatus(sessionId: UUID): SearchIndexStatus? {
         val row = jdbc.query(
             """
@@ -323,6 +343,7 @@ class EditorRepository(
         }
     }
 
+    /** Locks up to the requested number of pending reindex events, skipping claimed rows. */
     fun claimUnpublishedSearchReindex(limit: Int): List<UUID> =
         jdbc.query(
             """
@@ -338,6 +359,7 @@ class EditorRepository(
             limit,
         )
 
+    /** Locks pending amendment actions for delivery and returns their event payloads. */
     fun claimUnpublishedAmendmentActions(limit: Int): List<PendingAmendmentAction> =
         jdbc.query(
             """
@@ -361,6 +383,7 @@ class EditorRepository(
             limit,
         )
 
+    /** Marks a queued action delivered and clears its last failure. */
     fun markOutboxPublished(id: UUID) {
         jdbc.update(
             """
@@ -372,6 +395,7 @@ class EditorRepository(
         )
     }
 
+    /** Records a failed delivery attempt on the outbox event. */
     fun markOutboxFailed(id: UUID, error: String) {
         jdbc.update(
             """
@@ -401,4 +425,5 @@ data class PendingAmendmentAction(
     val payload: JsonNode,
 )
 
+/** Converts a nullable SQL timestamp to an instant, using the epoch when absent. */
 private fun toInstant(value: Timestamp?): Instant = value?.toInstant() ?: Instant.EPOCH

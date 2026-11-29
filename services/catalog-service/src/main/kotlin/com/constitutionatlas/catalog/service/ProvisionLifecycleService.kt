@@ -18,16 +18,25 @@ class ProvisionLifecycleService(
     private val repo: ProvisionLifecycleRepository,
     private val scope: ProvisionScope,
 ) {
+    /**
+     * Returns the constitution's provision events in chronological order.
+     * Throws [NotFoundException] if the constitution does not exist.
+     */
     fun events(constitutionId: UUID): List<ProvisionLifecycleEvent> {
         if (!catalog.constitutionExists(constitutionId)) throw NotFoundException("Unknown constitution '$constitutionId'")
         return repo.events(constitutionId)
     }
 
+    /** Returns provision events across the country's constitutions in event-date order. */
     fun countryEvents(isoCode: String): List<ProvisionLifecycleEvent> {
         if (catalog.findCountrySummary(isoCode) == null) throw NotFoundException("Unknown country '$isoCode'")
         return repo.countryEvents(isoCode)
     }
 
+    /**
+     * Records a provision event against logical units in a published version after checking the constitution's
+     * status and each unit's history. An identical operation retry returns the saved event.
+     */
     @Transactional
     fun append(constitutionId: UUID, request: CreateProvisionLifecycleEvent, actorId: UUID): ProvisionLifecycleEvent {
         if (!catalog.lockConstitution(constitutionId)) throw NotFoundException("Unknown constitution '$constitutionId'")
@@ -58,6 +67,7 @@ class ProvisionLifecycleService(
         return event
     }
 
+    /** Checks each unit's last event for a strictly later date and an allowed transition. */
     private fun validateUnitTransitions(constitutionId: UUID, request: CreateProvisionLifecycleEvent, kind: String) {
         val priorEvents = repo.events(constitutionId)
         request.logicalUnitIds.forEach { unitId ->

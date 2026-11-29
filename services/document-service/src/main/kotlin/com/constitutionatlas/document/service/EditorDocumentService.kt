@@ -81,6 +81,7 @@ class EditorDocumentService(
         return stored
     }
 
+    /** Allows file uploads and custom citation keys for editors and admins. Other actors may submit commentary. */
     private fun requireCreationPermission(actor: Actor, request: CreateLinkedDocumentRequest, hasFile: Boolean) {
         if (actor.roles.any { it == "editor" || it == "admin" }) return
         if (hasFile || request.citationKey != null || request.description.isNullOrBlank()) throw ForbiddenException("Library uploads require editor or admin")
@@ -102,5 +103,6 @@ class EditorDocumentService(
         return stored
     }
 
+    /** Hashes request payloads and uploaded bytes as hexadecimal SHA-256 for retry comparison. */
     private fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 }

@@ -10,6 +10,10 @@ import java.util.UUID
 
 @RestController
 class AmendmentRegisterController(private val register: AmendmentRegisterService) {
+    /**
+     * Lists published amendments by text, unit and date range. Dates default to enactment dates. Pages
+     * default to 20 entries and accept up to 50.
+     */
     @GetMapping("/constitutions/{id}/amendment-register")
     fun get(
         @PathVariable id: UUID,

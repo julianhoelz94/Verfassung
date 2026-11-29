@@ -15,15 +15,21 @@ import java.util.UUID
 
 @RestController
 class ImportBatchController(private val imports: ImportService, private val access: WriteAccess) {
+    /** Requires import access and creates a batch owned by the authenticated principal. */
     @PostMapping("/import-batches")
     @ResponseStatus(HttpStatus.CREATED)
     fun create(@RequestHeader(value = "Authorization", required = false) authorization: String?): ImportBatchDto =
         imports.createBatch(access.requireImporter(authorization).id)
 
+    /** Requires import access and returns the requested batch only to its owner. */
     @GetMapping("/import-batches/{id}")
     fun get(@RequestHeader(value = "Authorization", required = false) authorization: String?, @PathVariable id: UUID): ImportBatchDto =
         imports.getBatch(id, access.requireImporter(authorization).id)
 
+    /**
+     * Requires import access and confirmed settings pins for scoped uploads before staging an idempotent batch
+     * item.
+     */
     @PostMapping("/import-batches/{id}/items")
     @ResponseStatus(HttpStatus.CREATED)
     fun stage(

@@ -41,6 +41,10 @@ class AccountService(
     private val log = LoggerFactory.getLogger(javaClass)
     private val random = SecureRandom()
 
+    /**
+     * Starts email confirmation when public registration and mail are enabled. Attempts count against both email
+     * and IP limits. A request for an existing confirmed account returns without changing it.
+     */
     @Transactional
     fun register(emailInput: String, clientIp: String, userAgent: String?) {
         if (!settingsService.registrationEnabled()) throw ForbiddenException("Registration is closed")
@@ -63,6 +67,10 @@ class AccountService(
         authAudit.record("registration_requested", userId, userId, email, clientIp, userAgent)
     }
 
+    /**
+     * Activates the disabled account after validating the password and claiming its confirmation token under the
+     * account lock. Records the confirmation in the audit log.
+     */
     @Transactional
     fun confirmRegistration(token: String, password: String, clientIp: String, userAgent: String?) {
         val verification = identityRepository.findRegistrationVerification(Tokens.sha256Hex(token.trim()))
@@ -78,17 +86,23 @@ class AccountService(
         authAudit.record("registration_confirmed", user.id, user.id, user.email, clientIp, userAgent)
     }
 
+    /** Lists accounts with their roles and registration or invitation status for an administrator. */
     fun listUsers(authorization: String?): List<UserAdminDto> {
         requireAdmin(authorization)
         return identityRepository.listUsers().map { toAdminDto(it) }
     }
 
+    /** Returns a single account's administrative view, rejecting an unknown identifier. */
     fun getUser(authorization: String?, userId: UUID): UserAdminDto {
         requireAdmin(authorization)
         val user = identityRepository.findUserById(userId) ?: throw BadRequestException("Unknown user")
         return toAdminDto(user)
     }
 
+    /**
+     * Creates or reissues a staff invitation after fresh administrator authentication. Normalizes the requested
+     * roles and returns the invite token and expiry for the account.
+     */
     @Transactional
     fun invite(
         authorization: String?,
@@ -136,6 +150,10 @@ class AccountService(
         )
     }
 
+    /**
+     * Consumes an unused, unexpired invitation under the account lock, sets the initial password and enables the
+     * account.
+     */
     @Transactional
     fun acceptInvite(token: String, password: String, clientIp: String, userAgent: String?): UserAdminDto {
         val invite = identityRepository.findInviteByTokenHash(Tokens.sha256Hex(token.trim()))
@@ -153,6 +171,10 @@ class AccountService(
         return toAdminDto(identityRepository.findUserById(user.id)!!)
     }
 
+    /**
+     * Disables another account under lock and cancels pending registration, invitation and reset links.
+     * [AuthService.revokeCredentials] ends its sessions and revokes delegated access.
+     */
     @Transactional
     fun disable(authorization: String?, userId: UUID, clientIp: String, userAgent: String?): UserAdminDto {
         val admin = requireAdmin(authorization)
@@ -170,6 +192,10 @@ class AccountService(
         return toAdminDto(identityRepository.findUserById(userId) ?: user.copy(enabled = false))
     }
 
+    /**
+     * Re-enables a disabled account after fresh administrator authentication. Pending invitees and unconfirmed
+     * registrants must finish activation first.
+     */
     @Transactional
     fun enable(authorization: String?, userId: UUID, clientIp: String, userAgent: String?): UserAdminDto {
         val admin = requireAdmin(authorization)
@@ -186,6 +212,10 @@ class AccountService(
         return toAdminDto(identityRepository.findUserById(userId) ?: user.copy(enabled = true))
     }
 
+    /**
+     * Replaces the user's role assignments under lock after administrator step-up. Prevents an administrator
+     * from removing their own admin role.
+     */
     @Transactional
     fun updateRoles(
         authorization: String?,
@@ -219,6 +249,10 @@ class AccountService(
         return toAdminDto(identityRepository.findUserById(userId)!!)
     }
 
+    /**
+     * Checks the current password under the account lock, stores the replacement and keeps the calling
+     * session. [AuthService.revokeCredentials] clears the other sessions, challenges and delegated access.
+     */
     @Transactional(noRollbackFor = [UnauthorizedException::class, com.constitutionatlas.identity.TooManyRequestsException::class])
     fun changePassword(
         authorization: String?,
@@ -238,6 +272,10 @@ class AccountService(
         authAudit.record("password_changed", user.id, user.id, user.email, clientIp, userAgent)
     }
 
+    /**
+     * Rate-limits reset requests by email and IP. Only an enabled account receives a reset attempt, so an
+     * unknown address can receive the same public response.
+     */
     @Transactional
     fun requestPasswordReset(email: String, clientIp: String, userAgent: String?) {
         val normalized = email.trim().lowercase()
@@ -258,6 +296,10 @@ class AccountService(
         authAudit.record("password_reset_requested", user.id, user.id, user.email, clientIp, userAgent)
     }
 
+    /**
+     * Issues a time-limited password reset for an enabled account after administrator step-up. Requests
+     * delivery, audits the administrator's action and returns the reset token and expiry.
+     */
     @Transactional
     fun issuePasswordReset(
         authorization: String?,
@@ -285,6 +327,10 @@ class AccountService(
         return PasswordResetIssuedDto(resetToken = token, expiresAt = expiresAt.atOffset(ZoneOffset.UTC))
     }
 
+    /**
+     * Checks the replacement password under the owner's lock and consumes a live reset once. Clears other
+     * unused reset links and calls [AuthService.revokeCredentials] to end sessions and revoke delegated access.
+     */
     @Transactional
     fun confirmPasswordReset(token: String, newPassword: String, clientIp: String, userAgent: String?) {
         val reset = identityRepository.findPasswordResetByTokenHash(Tokens.sha256Hex(token.trim()))
@@ -303,6 +349,10 @@ class AccountService(
         authAudit.record("password_reset_completed", user.id, user.id, user.email, clientIp, userAgent)
     }
 
+    /**
+     * Checks password length against policy and bcrypt's byte limit, and rejects common passwords and passwords
+     * containing the account's email name.
+     */
     fun validatePassword(password: String, email: String) {
         val normalized = password.trim()
         val localPart = email.substringBefore("@").lowercase()
@@ -315,8 +365,13 @@ class AccountService(
         }
     }
 
+    /** Resolves the signed-in administrator for account management. */
     private fun requireAdmin(authorization: String?): StoredUser = authService.requireAdminSession(authorization)
 
+    /**
+     * Combines roles and account flags into the administrative view, distinguishing invited, pending, disabled
+     * and active accounts.
+     */
     private fun toAdminDto(user: StoredUser): UserAdminDto {
         val unusedInvite = if (!user.enabled) identityRepository.findUnusedInvite(user.id) else null
         val pendingRegistration = if (!user.enabled) identityRepository.hasPendingRegistration(user.id) else false
@@ -337,6 +392,7 @@ class AccountService(
         )
     }
 
+    /** Normalizes and deduplicates role names, rejecting empty lists and unknown roles. */
     private fun normalizeRoles(roles: List<String>): List<String> {
         val names = roles.map { it.trim().lowercase() }.filter { it.isNotBlank() }.distinct()
         if (names.isEmpty()) {
@@ -351,6 +407,7 @@ class AccountService(
         return names
     }
 
+    /** Resolves each validated role name and assigns its identifier to the account. */
     private fun assignRoles(userId: UUID, roleNames: List<String>) {
         roleNames.forEach { roleName ->
             val roleId = identityRepository.findRoleId(roleName) ?: throw BadRequestException("Unknown role")
@@ -358,6 +415,10 @@ class AccountService(
         }
     }
 
+    /**
+     * Replaces unused invites with a single expiring token, storing its hash and returning the plaintext for
+     * delivery.
+     */
     private fun issueInviteToken(userId: UUID): Pair<String, Instant> {
         identityRepository.deleteUnusedInvites(userId)
         val token = Tokens.urlToken(random)
@@ -366,6 +427,7 @@ class AccountService(
         return token to expiresAt
     }
 
+    /** Replaces previous unused resets and returns the new plaintext token with its expiry. */
     private fun issueResetToken(user: StoredUser): Pair<String, Instant> {
         identityRepository.deleteUnusedResets(user.id)
         val token = Tokens.urlToken(random)
@@ -374,6 +436,7 @@ class AccountService(
         return token to expiresAt
     }
 
+    /** Requests invitation delivery and flags the need for manual delivery when outbound mail is disabled. */
     private fun deliverInvite(email: String, token: String) {
         outboundMailer.sendInvite(email, token)
         if (!outboundMailer.enabled) {
@@ -381,6 +444,10 @@ class AccountService(
         }
     }
 
+    /**
+     * Sends reset mail when configured and propagates delivery failures. With mail disabled, logs the
+     * token only if development reset-token logging is enabled, otherwise warns of non-delivery.
+     */
     private fun deliverReset(user: StoredUser, token: String) {
         outboundMailer.sendPasswordReset(user.email, token)
         when {
@@ -395,6 +462,7 @@ class AccountService(
         }
     }
 
+    /** Computes the SHA-256 hash used to look up a raw account token. */
     fun hashToken(value: String): String = Tokens.sha256Hex(value)
 
     companion object {

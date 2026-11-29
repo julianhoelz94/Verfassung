@@ -18,11 +18,16 @@ class JurisdictionService(
     private val queries: CatalogQueryService,
     private val writes: CatalogWriteService,
 ) {
+    /** Lists direct children of an existing parent, or root jurisdictions when the parent ID is absent. */
     fun list(parentId: UUID?): List<JurisdictionSummary> {
         if (parentId != null) requireJurisdiction(parentId)
         return jurisdictions.children(parentId)
     }
 
+    /**
+     * Returns the jurisdiction with its ancestors, direct children and constitutions visible under the requested
+     * publication filter.
+     */
     fun get(id: UUID, includeUnpublished: Boolean = false): JurisdictionDetail = JurisdictionDetail(
         requireJurisdiction(id),
         jurisdictions.ancestors(id),
@@ -30,6 +35,10 @@ class JurisdictionService(
         queries.constitutions(id, includeUnpublished),
     )
 
+    /**
+     * Creates a jurisdiction after validating its identity, parent and dates. Eligible present-day country codes
+     * also receive a country record.
+     */
     @Transactional
     fun create(request: CreateJurisdictionRequest): JurisdictionSummary {
         val slug = request.slug.trim()
@@ -58,6 +67,7 @@ class JurisdictionService(
         }
     }
 
+    /** Loads the jurisdiction or raises the same not-found error used for missing parents. */
     private fun requireJurisdiction(id: UUID): JurisdictionSummary = jurisdictions.find(id)
         ?: throw NotFoundException("Unknown jurisdiction '$id'")
 }

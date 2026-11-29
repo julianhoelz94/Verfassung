@@ -13,6 +13,7 @@ class SecretBox(
 ) {
     private val key = SecretKeySpec(normalizeKey(keyMaterial), "AES")
 
+    /** Encrypts UTF-8 text with AES-GCM and prefixes a fresh nonce before Base64 encoding. */
     fun encrypt(plain: String): String {
         val iv = ByteArray(12)
         random.nextBytes(iv)
@@ -22,6 +23,7 @@ class SecretBox(
         return Base64.getEncoder().encodeToString(packed)
     }
 
+    /** Authenticates and decrypts a Base64 value produced by [encrypt], returning UTF-8 text. */
     fun decrypt(cipherText: String): String {
         val packed = Base64.getDecoder().decode(cipherText)
         require(packed.size > 12) { "Invalid cipher text" }
@@ -33,6 +35,7 @@ class SecretBox(
     }
 
     companion object {
+        /** Uses a decoded 32-byte Base64 key or derives 32 bytes by hashing the trimmed key material. */
         fun normalizeKey(material: String): ByteArray {
             val trimmed = material.trim()
             val decoded =

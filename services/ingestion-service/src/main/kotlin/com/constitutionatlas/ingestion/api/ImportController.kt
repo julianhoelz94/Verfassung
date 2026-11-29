@@ -21,6 +21,10 @@ class ImportController(
     private val importService: ImportService,
     private val writeAccess: WriteAccess,
 ) {
+    /**
+     * Authenticates an importer, enforces scoped-upload settings pins, and stages the request under its
+     * optional idempotency key.
+     */
     @PostMapping("/import-jobs")
     @ResponseStatus(HttpStatus.CREATED)
     fun create(
@@ -33,6 +37,10 @@ class ImportController(
         return importService.importVersion(authorization, actor.id, request, idempotencyKey = idempotencyKey)
     }
 
+    /**
+     * Returns an import job to its submitter or editorial staff, rejecting unknown jobs and unauthorized
+     * readers.
+     */
     @GetMapping("/import-jobs/{jobId}")
     fun get(
         @RequestHeader(value = "Authorization", required = false) authorization: String?,
@@ -46,6 +54,7 @@ class ImportController(
         return job
     }
 
+    /** Requires editorial staff access and returns the requested status, ownership, and archive page. */
     @GetMapping("/import-jobs")
     fun list(
         @RequestHeader(value = "Authorization", required = false) authorization: String?,
@@ -59,6 +68,7 @@ class ImportController(
         return importService.listJobs(status, if (mine) actor.id else null, archived, limit, offset)
     }
 
+    /** Lets a staff member archive or restore a finished import they submitted. */
     @PostMapping("/import-jobs/{jobId}/archive")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun archive(
@@ -67,6 +77,7 @@ class ImportController(
         @RequestBody request: ImportArchiveRequest,
     ) = importService.archive(jobId, writeAccess.requireStaff(authorization).id, request.archived)
 
+    /** Requires staff access and returns the staged request, rejecting unknown jobs. */
     @GetMapping("/import-jobs/{jobId}/payload")
     fun payload(
         @RequestHeader(value = "Authorization", required = false) authorization: String?,
@@ -76,22 +87,27 @@ class ImportController(
         return importService.stagedRequest(jobId) ?: throw NotFoundException("Unknown import job '$jobId'")
     }
 
+    /** Requires editor/admin access before preparing Catalog and Content drafts from the staged import. */
     @PostMapping("/import-jobs/{jobId}/prepare")
     fun prepare(@RequestHeader(value = "Authorization", required = false) authorization: String?, @PathVariable jobId: UUID): ImportJobDto =
         importService.prepare(authorization, jobId, writeAccess.requireEditor(authorization).id)
 
+    /** Records editor/admin confirmation of a new constitution's proposed outline. */
     @PostMapping("/import-jobs/{jobId}/confirm-outline")
     fun confirmOutline(@RequestHeader(value = "Authorization", required = false) authorization: String?, @PathVariable jobId: UUID): ImportJobDto =
         importService.confirmOutline(authorization, jobId, writeAccess.requireEditor(authorization).id)
 
+    /** Requires reviewer/admin access and records approval of the prepared snapshot with the supplied reason. */
     @PostMapping("/import-jobs/{jobId}/approve")
     fun approve(@RequestHeader(value = "Authorization", required = false) authorization: String?, @PathVariable jobId: UUID, @RequestBody request: ReviewDecisionRequest): ImportJobDto =
         importService.approve(authorization, jobId, writeAccess.requireReviewer(authorization).id, request.reason)
 
+    /** Requires reviewer/admin access and records rejection of an import awaiting review. */
     @PostMapping("/import-jobs/{jobId}/reject")
     fun reject(@RequestHeader(value = "Authorization", required = false) authorization: String?, @PathVariable jobId: UUID, @RequestBody request: ReviewDecisionRequest): ImportJobDto =
         importService.reject(jobId, writeAccess.requireReviewer(authorization).id, request.reason)
 
+    /** Requires staff access and an existing job before returning its recorded review decisions. */
     @GetMapping("/import-jobs/{jobId}/decisions")
     fun reviewDecisions(@RequestHeader(value = "Authorization", required = false) authorization: String?, @PathVariable jobId: UUID): List<ReviewDecisionDto> {
         writeAccess.requireStaff(authorization)
@@ -99,6 +115,7 @@ class ImportController(
         return importService.reviewDecisions(jobId)
     }
 
+    /** Requires publisher/admin access with fresh MFA before publishing the approved snapshot. */
     @PostMapping("/import-jobs/{jobId}/publish")
     fun publish(@RequestHeader(value = "Authorization", required = false) authorization: String?, @PathVariable jobId: UUID): ImportJobDto =
         importService.publish(authorization, jobId, writeAccess.requirePublisher(authorization).id)

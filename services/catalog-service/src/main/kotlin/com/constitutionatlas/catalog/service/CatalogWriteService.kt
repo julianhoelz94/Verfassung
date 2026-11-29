@@ -35,6 +35,10 @@ class CatalogWriteService(
 ) {
     private val versions = CatalogVersionCreation(catalogRepository, settingsRepository, publishAttempts)
 
+    /**
+     * Creates a country from a two-letter ISO code and a name, reporting code or jurisdiction-slug collisions as
+     * conflicts.
+     */
     @Transactional
     fun createCountry(request: CreateCountryRequest): CountrySummary {
         val iso = request.isoCode.trim().uppercase()
@@ -52,6 +56,7 @@ class CatalogWriteService(
         }
     }
 
+    /** Resolves a country by ISO code and creates its constitution through the jurisdiction creation workflow. */
     @Transactional
     fun createConstitution(isoCode: String, request: CreateConstitutionRequest): ConstitutionSummary {
         val country = catalogRepository.findCountrySummary(isoCode)
@@ -59,6 +64,10 @@ class CatalogWriteService(
         return createJurisdictionConstitution(country.id, request)
     }
 
+    /**
+     * Creates a constitution and records the result in the same transaction when an attempt ID is supplied. A
+     * matching retry returns the saved result.
+     */
     @Transactional
     fun createJurisdictionConstitution(jurisdictionId: UUID, request: CreateConstitutionRequest): ConstitutionSummary {
         if (jurisdictions.find(jurisdictionId) == null) throw NotFoundException("Unknown jurisdiction '$jurisdictionId'")
@@ -79,6 +88,10 @@ class CatalogWriteService(
         }
     }
 
+    /**
+     * Validates the slug and predecessor, inserts the constitution, and initializes its outline, settings and
+     * metadata.
+     */
     private fun createConstitutionRecord(jurisdictionId: UUID, request: CreateConstitutionRequest): ConstitutionSummary {
         val slug = request.slug.trim()
         catalogRepository.findConstitutionId(jurisdictionId, slug)?.let {
@@ -112,17 +125,23 @@ class CatalogWriteService(
     @Transactional
     fun createDraftVersion(constitutionId: UUID, request: CreateVersionRequest): VersionCreated = versions.create(constitutionId, request)
 
+    /** Finds the reserved version for a publication attempt or reports a missing reservation or version. */
     fun publishAttempt(id: UUID): VersionCreated {
         val reservation = publishAttempts.find(id) ?: throw NotFoundException("Unknown publish attempt")
         return catalogRepository.findVersionCreated(reservation.versionId) ?: throw NotFoundException("Reserved version missing")
     }
 
+    /** Requires the attempt to match both the version's import hold and its publication reservation. */
     fun requireImportReservation(version: UUID, attempt: UUID) {
         if (catalogRepository.importHold(version) != attempt || publishAttempts.forVersion(version) != attempt) {
             throw ForbiddenException("Publication attempt does not identify this held import snapshot")
         }
     }
 
+    /**
+     * Publishes a version after checking import holds, content readiness and document citations. Reserved
+     * successors must match the pinned settings revision.
+     */
     @Transactional
     fun publishVersion(versionId: UUID, actor: Actor? = null, importJobId: UUID? = null, authorization: String? = null): VersionCreated {
         val hold = catalogRepository.importHold(versionId)
@@ -147,6 +166,7 @@ class CatalogWriteService(
             ?: throw NotFoundException("Unknown version '$versionId'")
     }
 
+    /** Saves an outline against the current settings revision and returns the resulting stored outline. */
     @Transactional
     fun replaceOutline(constitutionId: UUID, kinds: List<OutlineKindWrite>, authorization: String? = null): OutlineUpdateResult {
         if (!catalogRepository.constitutionExists(constitutionId)) {
@@ -164,6 +184,10 @@ class CatalogWriteService(
     }
 
     companion object {
+        /**
+         * Maps legacy amendment and errata spellings to the legal hop kind and rejects unknown or missing
+         * successor kinds.
+         */
         fun canonicalizeHopKind(raw: String?): String {
             val hop = raw?.trim()
             if (hop.isNullOrBlank()) {

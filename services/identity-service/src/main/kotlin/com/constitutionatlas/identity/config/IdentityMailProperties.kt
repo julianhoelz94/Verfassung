@@ -13,6 +13,7 @@ data class IdentityMailProperties(
     var startTls: Boolean = true,
     var ssl: Boolean = false,
 ) {
+    /** Checks that mail is enabled and has an SMTP host, sender containing an at-sign and public base URL. */
     fun configured(): Boolean =
         enabled &&
             host.isNotBlank() &&

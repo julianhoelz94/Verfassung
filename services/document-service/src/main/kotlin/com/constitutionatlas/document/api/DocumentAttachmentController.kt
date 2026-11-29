@@ -27,6 +27,7 @@ class DocumentAttachmentController(
     private val documents: DocumentService,
     private val files: DocumentFileRepository,
 ) {
+    /** Adds a multipart file under the writer's expected document revision. */
     @PostMapping("/documents/{id}/attachments", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     fun add(
         @PathVariable id: UUID,
@@ -35,6 +36,7 @@ class DocumentAttachmentController(
         @RequestHeader(value = "Authorization", required = false) authorization: String?,
     ): DocumentDto = service.add(id, expectedRevision, file.originalFilename ?: "document", file.contentType ?: "application/octet-stream", file.bytes, documents.requireWriter(authorization))
 
+    /** Removes an attachment from the next revision while keeping past revisions downloadable. */
     @DeleteMapping("/documents/{id}/attachments/{attachmentId}")
     fun remove(
         @PathVariable id: UUID,
@@ -43,6 +45,7 @@ class DocumentAttachmentController(
         @RequestHeader(value = "Authorization", required = false) authorization: String?,
     ): DocumentDto = service.remove(id, attachmentId, expectedRevision, documents.requireWriter(authorization))
 
+    /** Selects the primary attachment using the writer's expected revision. */
     @PutMapping("/documents/{id}/attachments/{attachmentId}/primary")
     fun primary(
         @PathVariable id: UUID,
@@ -51,6 +54,7 @@ class DocumentAttachmentController(
         @RequestHeader(value = "Authorization", required = false) authorization: String?,
     ): DocumentDto = service.primary(id, attachmentId, expectedRevision, documents.requireWriter(authorization))
 
+    /** Downloads an attachment only if it belongs to the specified visible revision. */
     @GetMapping("/documents/{id}/revisions/{revision}/attachments/{attachmentId}/file")
     fun file(
         @PathVariable id: UUID,

@@ -19,6 +19,11 @@ class AuditRepository(
     private val jdbc: JdbcTemplate,
     private val objectMapper: ObjectMapper,
 ) {
+    /**
+     * Appends an event and returns its ID. Concurrent deliveries of the same supplied ID are serialized
+     * within the transaction. A matching retry returns the stored ID, while reuse with different event
+     * data raises HTTP 409.
+     */
     @Transactional
     fun insert(request: AppendEventRequest): UUID {
         val id = request.eventId ?: UUID.randomUUID()
@@ -68,12 +73,14 @@ class AuditRepository(
         return id
     }
 
+    /** Returns the stored audit event, or null for an unknown ID. */
     fun findById(id: UUID): AuditEventDto? = jdbc.query(
         "SELECT id, occurred_at, actor_id, actor_email, action, entity_type, entity_id, payload::text FROM audit_events WHERE id = ?",
         { rs, _ -> event(rs) },
         id,
     ).firstOrNull()
 
+    /** Reads events for the exact entity type and ID, ordered by descending event time. */
     fun listByEntity(entityType: String, entityId: UUID): List<AuditEventDto> =
         jdbc.query(
             """
@@ -88,6 +95,8 @@ class AuditRepository(
             entityType,
             entityId,
         )
+
+    /** Maps the current audit row to its wire representation with a UTC timestamp and JSON payload text. */
     private fun event(rs: java.sql.ResultSet): AuditEventDto = AuditEventDto(
         id = rs.getObject("id", UUID::class.java),
         occurredAt = rs.getTimestamp("occurred_at").toInstant().atOffset(ZoneOffset.UTC),

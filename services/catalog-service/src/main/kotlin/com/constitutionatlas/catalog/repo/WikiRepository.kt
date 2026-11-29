@@ -12,6 +12,7 @@ import java.util.UUID
 
 @Repository
 class WikiRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectMapper) {
+    /** Checks for a matching country, constitution or jurisdiction and rejects unsupported Wiki target types. */
     fun targetExists(targetType: String, targetId: UUID): Boolean {
         val table = when (targetType) {
             "country" -> "countries"
@@ -22,6 +23,7 @@ class WikiRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectM
         return (jdbc.queryForObject("SELECT COUNT(*) FROM $table WHERE id = ?", Int::class.java, targetId) ?: 0) > 0
     }
 
+    /** Finds the Wiki page keyed by the target's type and ID. */
     fun pageId(targetType: String, targetId: UUID): UUID? =
         jdbc.query(
             "SELECT id FROM wiki_pages WHERE target_type = ? AND target_id = ?",
@@ -30,6 +32,7 @@ class WikiRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectM
             targetId,
         ).firstOrNull()
 
+    /** Returns the target's Wiki page ID, creating the page if a concurrent writer has not already created it. */
     fun ensurePage(targetType: String, targetId: UUID): UUID {
         val id = UUID.randomUUID()
         jdbc.update(
@@ -41,10 +44,12 @@ class WikiRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectM
         return pageId(targetType, targetId)!!
     }
 
+    /** Locks the Wiki page row for revision changes in the current transaction. */
     fun lockPage(pageId: UUID) {
         jdbc.query("SELECT id FROM wiki_pages WHERE id = ? FOR UPDATE", { rs, _ -> rs.getObject("id", UUID::class.java) }, pageId)
     }
 
+    /** Loads the revision selected by the page's current publication pointer. */
     fun published(targetType: String, targetId: UUID): WikiPageRevision? =
         jdbc.query(
             """
@@ -58,6 +63,7 @@ class WikiRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectM
             targetId,
         ).firstOrNull()
 
+    /** Returns the newest revision of the target page regardless of publication state. */
     fun latest(targetType: String, targetId: UUID): WikiPageRevision? =
         jdbc.query(
             """
@@ -73,6 +79,7 @@ class WikiRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectM
             targetId,
         ).firstOrNull()
 
+    /** Looks up a revision only within the page belonging to the supplied target. */
     fun revision(targetType: String, targetId: UUID, revisionId: UUID): WikiPageRevision? =
         jdbc.query(
             """
@@ -87,6 +94,7 @@ class WikiRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectM
             revisionId,
         ).firstOrNull()
 
+    /** Returns a specific revision of the target if it has a publication timestamp. */
     fun publishedRevision(targetType: String, targetId: UUID, revisionId: UUID): WikiPageRevision? =
         jdbc.query(
             """
@@ -101,6 +109,7 @@ class WikiRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectM
             revisionId,
         ).firstOrNull()
 
+    /** Pages through the target's revisions, newest first, using the revision ID to break timestamp ties. */
     fun history(targetType: String, targetId: UUID, limit: Int, offset: Int): List<WikiPageRevision> =
         jdbc.query(
             """
@@ -118,6 +127,7 @@ class WikiRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectM
             offset,
         )
 
+    /** Stores a predecessor-linked revision with its images and citation manifest, using the operation ID when supplied. */
     fun append(pageId: UUID, predecessorId: UUID?, summary: String, body: String, images: List<WikiImage>, sourceUrls: List<String>, actorId: UUID, citations: List<WikiCitation> = emptyList(), operationId: UUID? = null, bodyDocument: JsonNode? = null): UUID {
         val id = operationId ?: UUID.randomUUID()
         jdbc.update(
@@ -136,6 +146,7 @@ class WikiRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectM
         return id
     }
 
+    /** Points the page at the chosen revision and preserves that revision's first publication time. */
     fun publish(pageId: UUID, revisionId: UUID) {
         jdbc.update("UPDATE wiki_page_revisions SET published_at = COALESCE(published_at, NOW()) WHERE id = ? AND page_id = ?", revisionId, pageId)
         jdbc.update("UPDATE wiki_pages SET published_revision_id = ? WHERE id = ?", revisionId, pageId)

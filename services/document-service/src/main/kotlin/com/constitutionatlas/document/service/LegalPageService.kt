@@ -24,37 +24,45 @@ class LegalPageService(
     private val identityClient: IdentityClient,
     private val imprintEnvironment: ImprintEnvironment,
 ) {
+    /** Accepts only the supported German and English imprint and privacy page keys. */
     fun validateKey(key: String) {
         if (key !in setOf("impressum", "datenschutz", "impressum_en", "datenschutz_en")) throw NotFoundException("Legal page not found")
     }
 
+    /** Resolves the authenticated administrator required for editorial legal-page access. */
     fun admin(authorization: String?): Actor {
         val actor = identityClient.authenticate(authorization)
         if ("admin" !in actor.roles) throw ForbiddenException("Legal page administration requires admin")
         return actor
     }
 
+    /** Returns draft and published state for a supported legal page key. */
     fun state(key: String): LegalPageStateDto {
         validateKey(key)
         return repository.state(key)
     }
 
+    /** Returns revisions of a supported legal page in descending revision order. */
     fun history(key: String): List<LegalPageRevisionDto> {
         validateKey(key)
         return repository.history(key)
     }
 
+    /** Returns the public revision or reports that the legal page is unpublished. */
     fun published(key: String): LegalPageRevisionDto =
         state(key).published ?: throw NotFoundException("Legal page not published")
 
+    /** Returns the published operator contact revision or reports that none exists. */
     fun imprintDetails(): ImprintDetailsDto =
         imprintDetailsRepository.state().published ?: throw NotFoundException("Imprint details not published")
 
+    /** Overlays deployment-managed operator fields on the saved contact draft. */
     fun imprintDetailsState(): ImprintDetailsStateDto {
         val saved = imprintDetailsRepository.state()
         return saved.copy(draft = imprintEnvironment.draft(saved.draft), managedFields = imprintEnvironment.managedFields())
     }
 
+    /** Validates effective operator details and saves them against the expected draft revision. */
     @Transactional
     fun saveImprintDetails(incoming: SaveImprintDetailsRequest, actor: Actor): ImprintDetailsStateDto {
         val request = imprintEnvironment.request(incoming)
@@ -66,6 +74,7 @@ class LegalPageService(
         return imprintDetailsState()
     }
 
+    /** Publishes the reviewed contact revision after verifying managed fields and rejecting example details. */
     @Transactional
     fun publishImprintDetails(request: PublishLegalPageRequest, actor: Actor): ImprintDetailsStateDto {
         val draft = imprintDetailsRepository.state().draft ?: throw DocumentConflictException("Imprint details draft missing")
@@ -77,6 +86,7 @@ class LegalPageService(
         return imprintDetailsState()
     }
 
+    /** Saves a validated legal-page draft at the expected revision, with optional imprint contact changes. */
     @Transactional
     fun saveDraft(key: String, request: SaveLegalPageDraftRequest, actor: Actor): LegalPageStateDto {
         validateKey(key)
@@ -95,6 +105,7 @@ class LegalPageService(
         return state(key)
     }
 
+    /** Publishes the expected legal-page draft and any explicitly requested shared contact revision. */
     @Transactional
     fun publish(key: String, request: PublishLegalPageRequest, actor: Actor): LegalPageStateDto {
         validateKey(key)

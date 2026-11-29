@@ -8,6 +8,10 @@ import org.springframework.web.filter.OncePerRequestFilter
 
 @Component
 class SetupAccessFilter(private val repository: SetupRepository) : OncePerRequestFilter() {
+    /**
+     * During initial setup, permits only the routes needed for bootstrap, policy discovery and health checks.
+     * Returns a non-cacheable setup-required response for other paths.
+     */
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
         val path = request.requestURI
         val allowed = path in setOf(

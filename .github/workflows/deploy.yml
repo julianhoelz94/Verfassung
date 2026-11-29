@@ -26,6 +26,11 @@ on:
           - compact
           - extended
           - scale
+      migrate_test_postgres:
+        description: Stop the existing test site, copy its nine databases, and deploy using the verified shared cluster
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -57,6 +62,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DEPLOYMENT_ENVIRONMENT: ${{ inputs.environment }}
         run: python3 scripts/cd/check_request.py
+      - name: Check database migration inputs
+        if: inputs.migrate_test_postgres && (inputs.environment != 'test' || inputs.prepopulate)
+        run: |
+          echo "::error::Select test and disable fixture prepopulation for a database migration."
+          exit 1
       - name: Wait for existing CI compilation for this exact commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -172,7 +182,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
+      - name: Prepare deployed Compose definition checks
+        run: |
+          python3 -m venv "$RUNNER_TEMP/deploy-python"
+          "$RUNNER_TEMP/deploy-python/bin/pip" install PyYAML==6.0.2
+          echo "$RUNNER_TEMP/deploy-python/bin" >> "$GITHUB_PATH"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: release-candidate
@@ -219,9 +235,13 @@ jobs:
           audience: ${{ vars.TS_AUDIENCE }}
           tags: ${{ vars.TS_TAGS }}
       - name: Deploy the compiled release through the private Coolify API
+        env:
+          MIGRATE_TEST_POSTGRES: ${{ inputs.migrate_test_postgres }}
         run: |
+          options=()
+          if [[ "$MIGRATE_TEST_POSTGRES" == true ]]; then options+=(--migrate-test-postgres); fi
           python3 scripts/cd/deploy.py --repository "$GITHUB_REPOSITORY" \
-            --environment "$DEPLOYMENT_ENVIRONMENT" --source-sha "$SOURCE_SHA"
+            --environment "$DEPLOYMENT_ENVIRONMENT" --source-sha "$SOURCE_SHA" "${options[@]}"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: inputs.prepopulate
         with:

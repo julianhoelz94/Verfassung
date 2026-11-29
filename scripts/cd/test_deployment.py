@@ -51,6 +51,10 @@ class FakeCoolify:
             return {"uuid": "app123"}
         if method == "GET" and path == "/applications/app123":
             return self.application
+        if method == "GET" and path == "/applications/app123/storages":
+            return {"persistent_storages": [], "file_storages": []}
+        if method == "GET" and path == "/deployments/applications/app123?take=1":
+            return {"count": 0, "deployments": []}
         if method == "GET" and path == "/applications/app123/destinations":
             return [{"uuid": "destination", "server_uuid": "server", "is_primary": True}]
         if method == "PATCH" and path in {"/applications/app123", "/applications/app123/envs/bulk"}:
@@ -345,6 +349,81 @@ class CoolifyTests(unittest.TestCase):
 
 
 class RuntimeTests(unittest.TestCase):
+    def test_shared_postgres_preserves_service_databases_and_orders_startup(self):
+        document = yaml.safe_load(render_compose.render(ROOT))
+        services = document["services"]
+        canonical = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+        databases = [name.removesuffix("-db") for name in canonical["services"] if name.endswith("-db")]
+        server = services["postgres"]
+        bootstrap = services["postgres-bootstrap"]
+        self.assertEqual(server["image"], "postgres:16")
+        self.assertEqual(server["volumes"], ["postgres-data:/var/lib/postgresql/data"])
+        self.assertIsNone(document["volumes"]["postgres-data"])
+        self.assertIn("${COPY_TARGET_MODE:?", bootstrap["environment"]["COPY_TARGET_MODE"])
+        self.assertIn("public.atlas_legacy_cutover", bootstrap["command"][0])
+        self.assertEqual(bootstrap["depends_on"]["postgres"]["condition"], "service_healthy")
+        self.assertIn(bootstrap.get("restart"), (None, "no", "on-failure"))
+        for database in databases:
+            with self.subTest(database=database):
+                old_host = f"{database}-db"
+                self.assertNotIn(old_host, services)
+                self.assertNotIn(f"{old_host}-data", document["volumes"])
+                service = services[f"{database}-service"]
+                self.assertEqual(service["depends_on"]["postgres-bootstrap"]["condition"], "service_completed_successfully")
+                self.assertNotIn(old_host, service["depends_on"])
+                environment = service["environment"]
+                self.assertEqual(environment["SPRING_DATASOURCE_URL"], f"jdbc:postgresql://postgres:5432/{database}_db")
+                self.assertEqual(environment["SPRING_DATASOURCE_HIKARI_MINIMUMIDLE"], "1")
+                self.assertEqual(environment["SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE"], "8")
+                password = bootstrap["environment"][f"{database.upper()}_DB_PASSWORD"]
+                self.assertTrue(password.startswith("${" + database.upper() + "_DB_PASSWORD:?"))
+                if database == "audit":
+                    self.assertEqual(environment["SPRING_FLYWAY_USER"], "audit_owner")
+                    self.assertEqual(environment["SPRING_FLYWAY_PASSWORD"], password)
+                    self.assertEqual(environment["SPRING_DATASOURCE_USERNAME"], "audit_runtime")
+                    self.assertEqual(environment["SPRING_DATASOURCE_PASSWORD"], bootstrap["environment"]["AUDIT_RUNTIME_PASSWORD"])
+                    self.assertEqual(environment["AUDIT_RUNTIME_ROLE_PREPROVISIONED"], "true")
+                else:
+                    self.assertEqual(environment["SPRING_DATASOURCE_USERNAME"], database + "_owner")
+                    self.assertEqual(environment["SPRING_DATASOURCE_PASSWORD"], password)
+                self.assertNotIn(server["environment"]["POSTGRES_PASSWORD"], environment.values())
+
+    def test_migration_mounts_the_old_volumes_read_only_and_gates_the_final_service(self):
+        document = yaml.safe_load(render_compose.render(ROOT, migration=True))
+        services = document["services"]
+        self.assertEqual(set(services), {"postgres", "postgres-bootstrap", "postgres-copy", "edge-proxy"})
+        self.assertTrue(document["networks"]["cutover"]["internal"])
+        self.assertEqual(services["postgres-copy"]["depends_on"], {"postgres-bootstrap": {"condition": "service_completed_successfully"}})
+        self.assertEqual(services["edge-proxy"]["depends_on"], {"postgres-copy": {"condition": "service_completed_successfully"}})
+        self.assertEqual(services["edge-proxy"]["entrypoint"], ["/bin/true"])
+        canonical = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+        old = {name for name in canonical["services"] if name.endswith("-db")}
+        self.assertEqual(set(document["volumes"]), {"postgres-data"} | {name + "-data" for name in old})
+        self.assertEqual(set(services["postgres-copy"]["volumes"]),
+                         {f"{name}-data:/legacy/{name.removesuffix('-db')}:ro" for name in old})
+        self.assertEqual(services["postgres-copy"]["command"][0].replace("$$", "$"),
+                         (ROOT / "infra/postgres/copy-legacy-databases.sh").read_text())
+        for service in services.values():
+            self.assertEqual(service["image"], "postgres:16")
+            self.assertEqual(service["networks"], ["cutover"])
+            self.assertNotIn("ports", service)
+
+    def test_unused_database_credentials_override_the_coolify_environment_file(self):
+        for migration in (False, True):
+            services = yaml.safe_load(render_compose.render(ROOT, migration=migration))["services"]
+            db_keys = {key for key in services["postgres-bootstrap"]["environment"] if key.endswith("_DB_PASSWORD")}
+            self.assertEqual(len(db_keys), 9)
+            for name, service in services.items():
+                environment = service["environment"]
+                with self.subTest(migration=migration, name=name):
+                    if name != "postgres-bootstrap":
+                        for key in db_keys:
+                            self.assertEqual(environment[key], render_compose.MASKED)
+                    if name != "postgres":
+                        self.assertEqual(environment["POSTGRES_PASSWORD"], render_compose.MASKED)
+                    if name not in {"postgres-bootstrap", "audit-service"}:
+                        self.assertEqual(environment["AUDIT_RUNTIME_PASSWORD"], render_compose.MASKED)
+
     def test_cd_provisions_editor_authentication_without_any_additional_operator_secret(self):
         document = yaml.safe_load(render_compose.render(ROOT))
         identity = document["services"]["identity-service"]["environment"]
@@ -357,7 +436,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertRegex(generated["EDITOR_SERVICE_TOKEN"], r"^[A-Za-z0-9_-]{64}$")
         for name, service in document["services"].items():
             if name not in {"identity-service", "editor-service"}:
-                self.assertNotIn("EDITOR_SERVICE_TOKEN", service.get("environment", {}))
+                self.assertEqual(service["environment"]["EDITOR_SERVICE_TOKEN"], render_compose.MASKED)
         self.assertNotIn("EDITOR_SERVICE_TOKEN", deploy.SHARED_VARIABLES)
         self.assertEqual(identity["IDENTITY_MANAGED_AUDIT_CREDENTIAL"], "true")
         self.assertEqual(identity["AUDIT_API_BEARER"], "${IDENTITY_AUDIT_TOKEN:?Deploy using the manual deployment workflow}")
@@ -385,7 +464,8 @@ class RuntimeTests(unittest.TestCase):
         workflow = yaml.load((ROOT / ".github/workflows/deploy.yml").read_text(), Loader=yaml.BaseLoader)
         self.assertEqual(set(workflow["on"]), {"workflow_dispatch"})
         inputs = workflow["on"]["workflow_dispatch"]["inputs"]
-        self.assertEqual(set(inputs), {"environment", "prepopulate", "prepopulate_profile"})
+        self.assertEqual(set(inputs), {"environment", "prepopulate", "prepopulate_profile", "migrate_test_postgres"})
+        self.assertEqual(inputs["migrate_test_postgres"]["default"], "false")
         self.assertEqual(inputs["prepopulate"]["default"], "false")
         self.assertEqual(inputs["prepopulate_profile"]["default"], "compact")
         self.assertEqual(inputs["prepopulate_profile"]["options"], ["compact", "extended", "scale"])

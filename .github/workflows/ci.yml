@@ -52,7 +52,7 @@ jobs:
 
   backend-services:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     outputs:
       services: ${{ steps.list.outputs.services }}
     steps:
@@ -65,7 +65,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/cd-checks"
           "$RUNNER_TEMP/cd-checks/bin/python" -m pip install PyYAML==6.0.2
-          "$RUNNER_TEMP/cd-checks/bin/python" -m unittest discover -s scripts/cd -p 'test_*.py'
+          TEST_SHARED_POSTGRES=1 "$RUNNER_TEMP/cd-checks/bin/python" -m unittest discover -s scripts/cd -p 'test_*.py'
           "$RUNNER_TEMP/cd-checks/bin/python" scripts/cd/render_compose.py --check
       - id: list
         name: List microservices

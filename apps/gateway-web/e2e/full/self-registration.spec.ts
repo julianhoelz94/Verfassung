@@ -80,13 +80,11 @@ test('closed registration can be opened by admin, confirmed by mail, and creates
 
     await signIn(page, 'admin');
     await page.goto('/admin/users');
-    await page.getByLabel('Search email').fill(email);
-    await page.locator('#main-content').getByRole('button', { name: 'Search' }).click();
-    const user = page.locator('.data-row').filter({ hasText: email });
-    const roles = user.locator(':scope > div').nth(2);
-    await expect(roles).toContainText('Reader');
-    await expect(roles).not.toContainText('publisher');
-    await expect(roles).not.toContainText('admin');
+    await page.getByRole('searchbox', { name: 'Search users' }).fill(email);
+    const user = page.getByRole('listitem').filter({ hasText: email });
+    await expect(user).toContainText('Reader');
+    await expect(user).not.toContainText('Publisher');
+    await expect(user).not.toContainText('Administrator');
   } finally {
     const headers = await adminHeaders(request);
     await request.put('/api/identity/admin/settings', { headers, data: mailSettings });

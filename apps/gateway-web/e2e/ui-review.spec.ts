@@ -94,6 +94,12 @@ async function prepareReviewRoute(route: ReviewRoute, publicPage: Page, request:
     await expect(publicPage.locator('.topbar').getByRole('link', { name: locale === 'en' ? 'Log in' : 'Einloggen', exact: true })).toBeVisible();
     await expect(publicPage.locator('.nav-primary a')).toHaveCount(0);
   }
+  if (route.entry === '/admin/service-tokens') {
+    const token = await request.post(`${mock}/api/identity/service-tokens`, {
+      data: { name: 'Catalog importer', scopes: ['catalog:write'] },
+    });
+    expect(token.ok()).toBeTruthy();
+  }
   if ('session' in route && route.session) expect((await request.post(`${mock}/api/editor/edit-sessions`, { data: { versionId: '01900000-0000-4000-8000-000000000804', hopKind: 'editorial_correction' } })).ok()).toBeTruthy();
 }
 

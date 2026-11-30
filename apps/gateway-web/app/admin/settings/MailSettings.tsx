@@ -32,7 +32,7 @@ export function MailSettings({ settings, email, mailDeferred, managed = [], retu
         <input type="hidden" name="returnTo" value={returnTo} />
         {mailDeferred !== undefined ? <div>
           <input type="hidden" name="hasMailDeferredPreference" value="true" />
-          <label><input type="checkbox" name="mailDeferred" checked={deferred} disabled={Boolean(managedRegistration) && !deferred} onChange={event => {
+          <label><input type="checkbox" id="mailDeferred" name="mailDeferred" checked={deferred} disabled={Boolean(managedRegistration) && !deferred} onChange={event => {
             setDeferred(event.target.checked);
             if (event.target.checked) setRegistration(false);
           }} /> <T value={m.deferEmail} /></label>
@@ -41,7 +41,7 @@ export function MailSettings({ settings, email, mailDeferred, managed = [], retu
         {managedRegistration ? <Alert><T value={m.managedRegistration} /></Alert> : null}
         <fieldset><legend><T value={ui.admin.settings.page.outgoingMail} /></legend>
         {outgoingEnabled && (managed.includes('mailEnabled') || managedRegistration) ? <input type="hidden" name="mailEnabled" value="on" /> : null}
-        <label><input type="checkbox" name="mailEnabled" disabled={deferred || managed.includes('mailEnabled') || (Boolean(managedRegistration) && outgoingEnabled)} checked={outgoingEnabled} onChange={event => {
+        <label><input type="checkbox" id="mailEnabled" name="mailEnabled" disabled={deferred || managed.includes('mailEnabled') || (Boolean(managedRegistration) && outgoingEnabled)} checked={outgoingEnabled} onChange={event => {
           setMailEnabled(event.target.checked);
           if (!event.target.checked) setRegistration(false);
         }} /> <T value={ui.admin.settings.page.enableOutgoingMail} /></label>
@@ -55,12 +55,12 @@ export function MailSettings({ settings, email, mailDeferred, managed = [], retu
         <Input label={<T value={settings.smtpPasswordSet ? ui.adminSettingsDynamic.newSmtpPassword : ui.adminSettingsDynamic.smtpPassword} />} id="smtpPassword" name="smtpPassword" disabled={!outgoingEnabled || managed.includes('smtpPassword')} required={smtpAuth && !settings.smtpPasswordSet} type="password" autoComplete="new-password" />
         </Grid>
         <Inline className="form-actions">
-        <label><input type="checkbox" name="smtpAuth" disabled={!outgoingEnabled || managed.includes('smtpAuth')} checked={smtpAuth} onChange={event => setSmtpAuth(event.target.checked)} /> <T value={ui.admin.settings.page.smtpAuthentication} /></label>
-        <label><input type="checkbox" name="smtpStarttls" disabled={!outgoingEnabled || managed.includes('smtpStarttls')} defaultChecked={settings.smtpStarttls} /> <T value={ui.admin.settings.page.starttls} /></label>
-        <label><input type="checkbox" name="smtpSsl" disabled={!outgoingEnabled || managed.includes('smtpSsl')} defaultChecked={settings.smtpSsl} /> <T value={ui.admin.settings.page.implicitTls} /></label>
+        <label><input type="checkbox" id="smtpAuth" name="smtpAuth" disabled={!outgoingEnabled || managed.includes('smtpAuth')} checked={smtpAuth} onChange={event => setSmtpAuth(event.target.checked)} /> <T value={ui.admin.settings.page.smtpAuthentication} /></label>
+        <label><input type="checkbox" id="smtpStarttls" name="smtpStarttls" disabled={!outgoingEnabled || managed.includes('smtpStarttls')} defaultChecked={settings.smtpStarttls} /> <T value={ui.admin.settings.page.starttls} /></label>
+        <label><input type="checkbox" id="smtpSsl" name="smtpSsl" disabled={!outgoingEnabled || managed.includes('smtpSsl')} defaultChecked={settings.smtpSsl} /> <T value={ui.admin.settings.page.implicitTls} /></label>
         </Inline></fieldset>
         <fieldset><legend><T value={ui.admin.settings.page.registration} /></legend>
-        <label><input type="checkbox" name="selfRegistrationEnabled" disabled={!outgoingEnabled || managed.includes('selfRegistrationEnabled')} checked={outgoingEnabled && registration} onChange={event => setRegistration(event.target.checked)} /> <T value={ui.admin.settings.page.allowPeopleToRegisterThemselves} /></label>
+        <label><input type="checkbox" id="selfRegistrationEnabled" name="selfRegistrationEnabled" disabled={!outgoingEnabled || managed.includes('selfRegistrationEnabled')} checked={outgoingEnabled && registration} onChange={event => setRegistration(event.target.checked)} /> <T value={ui.admin.settings.page.allowPeopleToRegisterThemselves} /></label>
         <p className="muted"><T value={outgoingEnabled ? reviewUi.registrationHint : m.registrationNeedsMail} /></p></fieldset>
         <Inline className="form-actions"><Button variant="primary"><T value={reviewUi.saveRegistrationMail} /></Button></Inline>
       </NavigatingActionForm></Card>

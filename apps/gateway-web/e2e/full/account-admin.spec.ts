@@ -15,12 +15,14 @@ test('administrator invite, visitor activation, password change, and reset persi
 
   await signIn(page, 'admin');
   await page.goto('/admin/users');
+  await page.getByRole('button', { name: 'Invite person', exact: true }).click();
   await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   const invite = page.locator('form').filter({ has: page.getByRole('button', { name: 'Send invite', exact: true }) });
   await invite.getByRole('checkbox', { name: 'Reader', exact: true }).check();
   await page.getByRole('button', { name: 'Send invite' }).click();
   const inviteToken = await page.getByText('Invite created.', { exact: false }).locator('code').textContent();
   expect(inviteToken).toBeTruthy();
+  await page.keyboard.press('Escape');
   await signOut(page);
 
   await page.goto(`/invite?token=${encodeURIComponent(inviteToken!)}`);
@@ -49,11 +51,14 @@ test('administrator invite, visitor activation, password change, and reset persi
 
   await signIn(page, 'admin');
   await page.goto('/admin/users');
-  const user = page.locator('.data-row').filter({ hasText: email });
+  const user = page.getByRole('listitem').filter({ hasText: email });
   await expect(user).toContainText('Reader');
-  await user.getByRole('button', { name: 'Issue reset token' }).click();
-  const resetToken = await user.getByText('Reset token issued.', { exact: false }).locator('code').textContent();
+  await user.getByRole('button', { name: 'Manage', exact: true }).click();
+  const manage = page.getByRole('dialog');
+  await manage.getByRole('button', { name: 'Issue reset token' }).click();
+  const resetToken = await manage.getByText('Reset token issued.', { exact: false }).locator('code').textContent();
   expect(resetToken).toBeTruthy();
+  await page.keyboard.press('Escape');
   await signOut(page);
 
   await page.goto('/reset');
@@ -107,19 +112,28 @@ test('administrator invite, visitor activation, password change, and reset persi
 test('administrator creates, rotates, and revokes a real service token', async ({ page }) => {
   const name = `journey-token-${Date.now()}`;
   await signIn(page, 'admin');
-  await page.goto('/admin/users');
-  await page.getByLabel('Name').fill(name);
-  await page.getByLabel('Scopes (comma-separated)').fill('catalog:write');
-  await page.getByRole('button', { name: 'Issue token' }).click();
-  await expect(page.getByText('Token created.', { exact: false }).locator('code')).not.toBeEmpty();
+  await page.goto('/admin/service-tokens');
+  await page.getByRole('button', { name: 'Create token', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name').fill(name);
+  await dialog.getByLabel('Scopes (comma-separated)').fill('catalog:write');
+  await dialog.getByRole('button', { name: 'Issue token' }).click();
+  await expect(dialog.getByText('Token created.', { exact: false }).locator('code')).not.toBeEmpty();
+  await page.keyboard.press('Escape');
   await page.reload();
-  const token = page.locator('.data-row').filter({ hasText: name });
+  const token = page.getByRole('listitem').filter({ hasText: name });
+  const manage = token.getByRole('button', { name: 'Manage', exact: true });
   await expect(token).toContainText('catalog:write');
-  await token.getByRole('button', { name: 'Rotate' }).click();
-  await expect(token.getByText('Token rotated.', { exact: false }).locator('code')).not.toBeEmpty();
+  await manage.click();
+  await dialog.getByRole('button', { name: 'Rotate' }).click();
+  await expect(dialog.getByText('Token rotated.', { exact: false }).locator('code')).not.toBeEmpty();
   await page.reload();
-  await page.locator('.data-row').filter({ hasText: name }).getByRole('button', { name: 'Revoke' }).click();
-  await expect(page.locator('.data-row').filter({ hasText: name })).toContainText('Revoked');
+  await dialog.getByRole('button', { name: 'Revoke', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Confirm revocation', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await manage.click();
+  await expect(dialog).toContainText('Revoked');
+  await expect(dialog.getByRole('button', { name: 'Rotate' })).toHaveCount(0);
 });
 
 test('administrator creates a constitution and updates its outline presentation', async ({ page }) => {
@@ -155,6 +169,7 @@ test('publisher enrolls with the rendered QR and uses a recovery code once', asy
   const password = 'Sprint-59-publisher-setup-password';
   await signIn(page, 'admin');
   await page.goto('/admin/users');
+  await page.getByRole('button', { name: 'Invite person', exact: true }).click();
   await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   const invite = page.locator('form').filter({ has: page.getByRole('button', { name: 'Send invite', exact: true }) });
   await invite.getByRole('checkbox', { name: 'Reader', exact: true }).uncheck();
@@ -162,6 +177,7 @@ test('publisher enrolls with the rendered QR and uses a recovery code once', asy
   await page.getByRole('button', { name: 'Send invite', exact: true }).click();
   const token = await page.getByText('Invite created.', { exact: false }).locator('code').textContent();
   expect(token).toBeTruthy();
+  await page.keyboard.press('Escape');
   await signOut(page);
   await page.goto(`/invite?token=${encodeURIComponent(token!)}`);
   await page.getByLabel('Password', { exact: true }).fill(password);

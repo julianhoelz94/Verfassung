@@ -117,6 +117,7 @@ describe('menuSections', () => {
     ]);
     expect(sectionHrefs(admin, 'admin', true)).toEqual([
       '/admin/users',
+      '/admin/service-tokens',
       '/admin/settings',
       '/admin/anonymous-browsing',
       '/admin/constitutions',

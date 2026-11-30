@@ -1,3 +1,4 @@
+import { adminSectionDetails } from './admin-sections';
 import { ui, type UiMessage } from './messages';
 import { reviewUi } from './ui-review-messages';
 import { workflowUi } from './workflow-messages';
@@ -93,6 +94,7 @@ export function editorialLinks(roles: string[], needsReviewCount = 0): NavLink[]
 export function adminLinks(): NavLink[] {
   return [
     { href: '/admin/users', label: 'Users', message: ui.nav.users },
+    { href: adminSectionDetails.tokens.href, label: adminSectionDetails.tokens.label.en, message: adminSectionDetails.tokens.label },
     { href: '/admin/settings', label: 'Site settings', message: reviewUi.siteSettings },
     { href: '/admin/anonymous-browsing', label: 'Anonymous browsing', message: ui.nav.anonymousBrowsing },
     { href: '/admin/constitutions', label: 'Constitutions', message: ui.nav.outlines },

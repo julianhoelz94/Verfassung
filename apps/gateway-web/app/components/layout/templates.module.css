@@ -62,7 +62,7 @@
   }
   .settingsNavigation {
     position: sticky;
-    top: calc(var(--topbar-h) + var(--space-5));
+    top: var(--page-anchor-offset, calc(var(--topbar-h) + var(--space-5)));
   }
   .settingsNavigation > nav {
     display: grid;

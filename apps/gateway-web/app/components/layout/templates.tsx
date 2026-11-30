@@ -52,15 +52,19 @@ export function WorkspacePage(props: PageProps) {
   return <PageFrame {...props} template="workspace" />;
 }
 
+export function SettingsLayout({ navigation, children }: { navigation: ReactNode; children: ReactNode }) {
+  return (
+    <div className={styles.settings}>
+      <div className={styles.settingsNavigation}>{navigation}</div>
+      <Stack gap="card" className={styles.settingsContent}>{children}</Stack>
+    </div>
+  );
+}
+
 export function SettingsPage({ navigation, children, ...props }: PageProps & { navigation: ReactNode }) {
   return (
     <PageFrame {...props} template="settings">
-      <div className={styles.settings}>
-        <div className={styles.settingsNavigation}>{navigation}</div>
-        <Stack gap="card" className={styles.settingsContent}>
-          {children}
-        </Stack>
-      </div>
+      <SettingsLayout navigation={navigation}>{children}</SettingsLayout>
     </PageFrame>
   );
 }

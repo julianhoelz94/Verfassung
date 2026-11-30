@@ -14,56 +14,81 @@ test.beforeEach(async ({ request }) => {
   expect((await request.post(`${mockOrigin}/__reset`)).ok()).toBeTruthy();
 });
 
-test('administrator manages a user and its access lifecycle', async ({ page }) => {
+test('administrator manages a user and its access lifecycle', async ({ page, request }) => {
+  await request.post(`${mockOrigin}/__usability_content`);
   await signInAdmin(page);
   await page.goto('/admin/users');
-  await page.getByRole('textbox', { name: 'Email', exact: true }).fill('new-editor@example.local');
-  const invite = page.locator('form').filter({ has: page.getByRole('button', { name: 'Send invite' }) });
-  await invite.getByRole('checkbox', { name: 'Reader', exact: true }).uncheck();
-  await invite.getByRole('checkbox', { name: 'Editor', exact: true }).check();
-  await invite.getByRole('checkbox', { name: 'Reviewer', exact: true }).check();
-  await page.getByRole('button', { name: 'Send invite' }).click();
-  await expect(page.getByText('E2E-INVITE-ADMIN')).toBeVisible();
+  await page.getByRole('button', { name: 'Invite person', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Email', exact: true }).fill('new-editor@example.local');
+  await dialog.getByRole('checkbox', { name: 'Reader', exact: true }).uncheck();
+  await dialog.getByRole('checkbox', { name: 'Editor', exact: true }).check();
+  await dialog.getByRole('checkbox', { name: 'Reviewer', exact: true }).check();
+  await dialog.getByRole('button', { name: 'Send invite' }).click();
+  await expect(dialog.getByText('E2E-INVITE-ADMIN')).toBeVisible();
 
+  await page.keyboard.press('Escape');
   await page.reload();
-  const user = page.locator('.data-row').filter({ hasText: 'new-editor@example.local' });
-  await expect(user.locator('.role-badges')).toContainText('EditorReviewer');
-  await expect(user).toContainText('Invited');
+  const user = page.getByRole('listitem').filter({ hasText: 'new-editor@example.local' });
+  await expect(user).toContainText('Editor');
+  await expect(user).toContainText('Reviewer');
+  await user.getByRole('button', { name: 'Manage', exact: true }).click();
+  await expect(dialog.getByText('Invited', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
 
-  const activeUser = page.locator('.data-row').filter({ hasText: 'local-admin@example.local' });
-  await activeUser.getByText('Edit roles', { exact: true }).click();
-  await activeUser.getByRole('checkbox', { name: 'Publisher' }).check();
-  await activeUser.getByRole('button', { name: 'Update roles' }).click();
+  const filter = page.getByRole('searchbox', { name: 'Search users' });
+  await filter.fill('long.editorial.account.0@');
+  const account = page.getByRole('listitem').filter({ hasText: 'long.editorial.account.0@' });
+  await account.getByRole('button', { name: 'Manage', exact: true }).click();
+  await dialog.getByText('Edit roles', { exact: true }).click();
+  await dialog.getByRole('checkbox', { name: 'Publisher' }).uncheck();
+  await dialog.getByRole('button', { name: 'Update roles' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(account).not.toContainText('Publisher');
+  await expect(filter).toHaveValue('long.editorial.account.0@');
   await page.reload();
-  await expect(page.locator('.data-row').filter({ hasText: 'local-admin@example.local' }).locator('.role-badges')).toContainText('Publisher');
-  await page.locator('.data-row').filter({ hasText: 'local-admin@example.local' }).getByRole('button', { name: 'Issue reset token' }).click();
-  await expect(page.getByText('E2E-RESET-ADMIN')).toBeVisible();
-  await page.locator('.data-row').filter({ hasText: 'local-admin@example.local' }).getByRole('button', { name: 'Disable' }).click();
-  let persistedUser = page.locator('.data-row').filter({ hasText: 'local-admin@example.local' });
-  await expect(persistedUser).toContainText('Disabled');
-  await expect(persistedUser.getByRole('button', { name: 'Activate' })).toBeVisible();
-  await persistedUser.getByRole('button', { name: 'Activate' }).click();
-  persistedUser = page.locator('.data-row').filter({ hasText: 'local-admin@example.local' });
-  await expect(persistedUser.getByRole('button', { name: 'Disable' })).toBeVisible();
+  await account.getByRole('button', { name: 'Manage', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Issue reset token' }).click();
+  await expect(dialog.getByText('E2E-RESET-ADMIN')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Disable', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Confirm disable', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await account.getByRole('button', { name: 'Manage', exact: true }).click();
+  await expect(dialog.getByText('Disabled', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Activate', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await account.getByRole('button', { name: 'Manage', exact: true }).click();
+  await expect(dialog.getByText('Active', { exact: true })).toBeVisible();
 });
 
 test('administrator creates, rotates and revokes a service token', async ({ page }) => {
   await signInAdmin(page);
-  await page.goto('/admin/users');
-  await page.getByLabel('Name').fill('CI integration');
-  await page.getByLabel('Scopes (comma-separated)').fill('catalog:write');
-  await page.getByRole('button', { name: 'Issue token' }).click();
-  await expect(page.getByText('E2E-SERVICE-TOKEN')).toBeVisible();
+  await page.goto('/admin/service-tokens');
+  await page.getByRole('button', { name: 'Create token', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name').fill('CI integration');
+  await dialog.getByLabel('Scopes (comma-separated)').fill('catalog:write');
+  await dialog.getByRole('button', { name: 'Issue token' }).click();
+  await expect(dialog.getByText('E2E-SERVICE-TOKEN')).toBeVisible();
 
+  await page.keyboard.press('Escape');
   await page.reload();
-  const token = page.locator('.data-row').filter({ hasText: 'CI integration' });
+  const token = page.getByRole('listitem').filter({ hasText: 'CI integration' });
+  const manage = token.getByRole('button', { name: 'Manage', exact: true });
   await expect(token).toContainText('catalog:write');
-  await token.getByRole('button', { name: 'Rotate' }).click();
-  await expect(page.getByText('E2E-ROTATED-TOKEN')).toBeVisible();
+  await manage.click();
+  await expect(dialog.getByText('E2E-SERVICE-TOKEN')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Rotate' }).click();
+  await expect(dialog.getByText('E2E-ROTATED-TOKEN')).toBeVisible();
   await page.reload();
-  await page.locator('.data-row').filter({ hasText: 'CI integration' }).getByRole('button', { name: 'Revoke' }).click();
-  await page.reload();
-  await expect(page.locator('.data-row').filter({ hasText: 'CI integration' })).toContainText('Revoked');
+  await expect(dialog.getByText('E2E-ROTATED-TOKEN')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Revoke', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Confirm revocation', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await manage.click();
+  await expect(dialog).toContainText('Revoked');
+  await expect(dialog.getByRole('button', { name: 'Rotate' })).toHaveCount(0);
 });
 
 test('administrator stages constitution JSON for review without publishing it', async ({ page }, testInfo) => {
@@ -288,7 +313,7 @@ test('outline mixed-content preview follows permissions on desktop and mobile', 
 test('administrator can find both legal pages and switch their language', async ({ page }) => {
   await signInAdmin(page);
   await page.goto('/admin');
-  await page.locator('main').getByRole('link', { name: 'Legal pages', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Administration sections' }).getByRole('link', { name: 'Legal pages', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Edit imprint' })).toBeVisible();
   await page.getByRole('navigation', { name: 'Legal pages', exact: true }).getByRole('link', { name: 'Privacy notice', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Edit privacy notice' })).toBeVisible();

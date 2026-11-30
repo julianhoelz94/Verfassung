@@ -96,12 +96,21 @@ it('closes filters with Escape without clearing a query entered in the search fi
 });
 
 it('opens legacy anchor-only links in the correct retained upload form', async () => {
-  window.history.replaceState(null, '', '/import#structure');
-  await render();
-  expect((getByRole(host, 'radio', { name: /New constitution/ }) as HTMLInputElement).checked).toBe(true);
-  expect(getByRole(host, 'tab', { name: 'New import', exact: true }).getAttribute('aria-selected')).toBe('true');
-  await act(async () => { window.location.hash = '#upload'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
-  expect((getByRole(host, 'radio', { name: /Existing constitution/ }) as HTMLInputElement).checked).toBe(true);
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+  try {
+    window.history.replaceState(null, '', '/import#structure');
+    await render();
+    const scroll = vi.fn();
+    document.getElementById('structure')!.scrollIntoView = scroll;
+    vi.advanceTimersToNextFrame();
+    expect(scroll).toHaveBeenCalledOnce();
+    expect((getByRole(host, 'radio', { name: /New constitution/ }) as HTMLInputElement).checked).toBe(true);
+    expect(getByRole(host, 'tab', { name: 'New import', exact: true }).getAttribute('aria-selected')).toBe('true');
+    await act(async () => { window.location.hash = '#upload'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
+    expect((getByRole(host, 'radio', { name: /Existing constitution/ }) as HTMLInputElement).checked).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('returns to the readable overview when upload permissions are removed in place', async () => {

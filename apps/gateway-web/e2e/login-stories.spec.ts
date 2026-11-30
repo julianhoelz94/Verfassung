@@ -72,7 +72,11 @@ test('viewer cannot use editorial or administrative pages by direct URL', async 
   await expect(page.getByRole('button', { name: 'Open session' })).toHaveCount(0);
   await page.goto('/admin/users');
   await expect(page.getByText('Administrator role required.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Invite' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Invite person' })).toHaveCount(0);
+  await page.goto('/admin/service-tokens?create=1');
+  await expect(page.getByText('Administrator role required.')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Search settings' })).toHaveCount(0);
 });
 
 test('reviewer cannot open editing controls or administer constitutions', async ({ page }) => {

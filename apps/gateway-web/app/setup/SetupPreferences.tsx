@@ -13,7 +13,7 @@ export function SetupPreferences({ details, returnTo }: { details: SetupDetails;
   return <Card><h2><T value={m.general} /></h2>
     <NavigatingActionForm action={saveSetupPreferences}>
       <input type="hidden" name="returnTo" value={returnTo} />
-      <Stack as="fieldset"><legend><T value={m.languages} /></legend>
+      <Stack as="fieldset" id="website-languages"><legend><T value={m.languages} /></legend>
         <p><T value={m.languageHint} /></p>
         {details.languages.managed ? <Alert><T value={m.managed} /></Alert> : null}
         {details.languages.supported.map(language => <label key={language}>

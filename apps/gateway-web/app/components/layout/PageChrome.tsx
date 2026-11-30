@@ -5,7 +5,7 @@ import styles from './PageChrome.module.css';
 export type PageContentsItem = { id: string; href: string; label: ReactNode; description?: ReactNode; children?: PageContentsItem[] };
 
 /** The page body owns its reading measure; shared chrome spans the viewport. */
-export function FullWidthPage({ template, className, ...props }: ComponentPropsWithoutRef<'main'> & { template: 'collection' | 'reader' | 'workspace' }) {
+export function FullWidthPage({ template, className, ...props }: ComponentPropsWithoutRef<'main'> & { template: 'collection' | 'reader' | 'workspace' | 'settings' }) {
   return <PageMain {...props} width="content" data-template={template} className={[styles.page, className].filter(Boolean).join(' ')} />;
 }
 

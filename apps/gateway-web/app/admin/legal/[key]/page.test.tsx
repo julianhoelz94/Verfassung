@@ -10,7 +10,7 @@ vi.mock('../../../../lib/session', () => ({ requireSessionBearer: async () => { 
 vi.mock('../../../../lib/server-locale', () => ({ currentLocale: async () => { calls.push('locale'); return 'en'; } }));
 vi.mock('../../../../lib/legal-pages', () => ({ adminImprintDetails: vi.fn(), adminLegalPage: vi.fn(), adminLegalPageRevisions: vi.fn() }));
 vi.mock('./actions', () => ({ saveLegalDraftAction: async () => '', publishLegalPageAction: async () => '' }));
-vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('not-found'); }, useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/admin/legal/impressum', notFound: () => { throw new Error('not-found'); }, useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 
 const revision = { revision: 4, content: 'Exact legal draft.\nSecond line.', createdAt: '2026-01-01T12:00:00Z', createdBy: 'owner' };
 const contact = { revision: 7, name: 'Named owner', streetAddress: 'Main road 1', postalCode: '12345', city: 'Town', country: 'Country', email: 'owner@example.test' };

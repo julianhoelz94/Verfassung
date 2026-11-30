@@ -37,18 +37,21 @@ for (const locale of ['en', 'de']) for (const width of [390, 820, 1440]) {
     }
     try {
       await page.goto('/admin/users');
-      const user = page.locator('.data-row').filter({ hasText: 'long.editorial.account.0@' });
-      await expect(user.getByRole('checkbox')).toHaveCount(0);
-      await user.locator('summary').click();
-      const reader = user.getByRole('checkbox').first();
+      const user = page.getByRole('listitem').filter({ hasText: 'long.editorial.account.0@' });
+      const manageUser = user.getByRole('button', { name: english ? 'Manage' : 'Verwalten', exact: true });
+      await manageUser.click();
+      const dialog = page.getByRole('dialog');
+      await dialog.locator('summary').click();
+      const reader = dialog.getByRole('checkbox').first();
       await expect(reader).toBeChecked();
       await reader.uncheck();
-      await user.getByRole('button', { name: english ? 'Cancel' : 'Abbrechen', exact: true }).click();
-      await expect(user.getByRole('checkbox')).toHaveCount(0);
-      await user.locator('summary').click();
+      await dialog.getByRole('button', { name: english ? 'Cancel' : 'Abbrechen', exact: true }).click();
+      await expect(reader).toBeHidden();
+      await dialog.locator('summary').click();
       await expect(reader).toBeChecked();
       await audit('users-expanded');
-      await user.locator('summary').click();
+      await page.keyboard.press('Escape');
+      await expect(manageUser).toBeFocused();
       await audit('users');
       await page.getByRole('button', { name: english ? 'Account menu' : 'Kontomenü' }).click();
       const menu = page.locator('.menu-panel');

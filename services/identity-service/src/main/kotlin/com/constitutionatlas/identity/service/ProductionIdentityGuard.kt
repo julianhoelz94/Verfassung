@@ -19,6 +19,10 @@ class ProductionIdentityGuard(
     private val mfaProperties: IdentityMfaProperties = IdentityMfaProperties(),
     @Value("\${identity.password.log-reset-token:false}") private val logResetToken: Boolean = false,
 ) : ApplicationRunner {
+    /**
+     * Checks production startup settings before serving requests. Rejects seeding, reset-token logging and
+     * missing, default or malformed MFA encryption keys.
+     */
     override fun run(args: ApplicationArguments) {
         val mode = seedProperties.mode.trim().lowercase()
         if (mode != "off") {

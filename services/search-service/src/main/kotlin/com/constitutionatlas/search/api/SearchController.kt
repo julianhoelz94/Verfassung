@@ -15,6 +15,7 @@ class SearchController(
     private val searchIndexService: SearchIndexService,
     private val writeAccess: WriteAccess,
 ) {
+    /** Returns a filtered search page, treating a blank country parameter as no country restriction. */
     @GetMapping("/search")
     fun search(
         @RequestParam(required = false, defaultValue = "") q: String,
@@ -37,9 +38,11 @@ class SearchController(
             ),
         )
 
+    /** Returns the indexed country, version, date, and jurisdiction counts. */
     @GetMapping("/search/facets")
     fun facets(): SearchFacets = searchIndexService.facets()
 
+    /** Requires publisher, admin, or reindex scope before rebuilding the published-content index. */
     @PostMapping("/reindex")
     fun reindex(
         @RequestHeader(value = "Authorization", required = false) authorization: String?,

@@ -17,6 +17,7 @@ import java.util.UUID
 
 @RestController
 class EditorDocumentController(private val service: EditorDocumentService, private val documents: DocumentService) {
+    /** Creates a reusable library document with its optional file before it is attached to a target. */
     @PostMapping("/library/documents", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     @ResponseStatus(HttpStatus.CREATED)
     fun stage(
@@ -25,6 +26,7 @@ class EditorDocumentController(private val service: EditorDocumentService, priva
         @RequestPart(required = false) file: MultipartFile?,
     ): DocumentDto = service.create("library", UUID(0, 0), metadata, file?.originalFilename, file?.contentType, file?.bytes, documents.requireWriter(authorization), authorization)
 
+    /** Accepts an idempotent primary-file replacement from an authorized library writer. */
     @PostMapping("/library/documents/{id}/file", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     fun replaceFile(
         @PathVariable id: UUID,
@@ -33,6 +35,7 @@ class EditorDocumentController(private val service: EditorDocumentService, priva
         @RequestPart file: MultipartFile,
     ): DocumentDto = service.replaceFile(id, metadata, file.originalFilename ?: "document", file.contentType ?: "application/octet-stream", file.bytes, documents.requireWriter(authorization))
 
+    /** Creates the document and pins it to the specified target using the caller's link permission. */
     @PostMapping("/links/{targetType}/{targetId}/documents", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     @ResponseStatus(HttpStatus.CREATED)
     fun create(

@@ -10,6 +10,7 @@ import java.util.UUID
 
 @Repository
 class SettingsRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectMapper) {
+    /** Reads the constitution's current settings revision, optionally locking the constitution row for a write. */
     fun currentId(constitutionId: UUID, lock: Boolean = false): UUID? =
         jdbc.query(
             "SELECT settings_revision_id FROM constitutions WHERE id = ?" + if (lock) " FOR UPDATE" else "",
@@ -17,6 +18,7 @@ class SettingsRepository(private val jdbc: JdbcTemplate, private val mapper: Obj
             constitutionId,
         ).firstOrNull()
 
+    /** Loads an outline revision for its constitution, restoring the first-kind root convention for older revisions. */
     fun find(constitutionId: UUID, revisionId: UUID): SettingsRevision =
         jdbc.query(
             "SELECT id, predecessor_id, outline::text FROM constitution_settings_revisions WHERE constitution_id = ? AND id = ?",
@@ -40,6 +42,7 @@ class SettingsRepository(private val jdbc: JdbcTemplate, private val mapper: Obj
             revisionId,
         ).firstOrNull() ?: throw NotFoundException("Unknown settings revision '$revisionId'")
 
+    /** Appends an outline revision under the locked current revision and advances the constitution's settings pointer. */
     fun append(constitutionId: UUID, outline: ContentOutlineDto): UUID {
         val predecessor = currentId(constitutionId, lock = true)
         val id = UUID.randomUUID()
@@ -54,6 +57,7 @@ class SettingsRepository(private val jdbc: JdbcTemplate, private val mapper: Obj
         return id
     }
 
+    /** Pins an explicit revision, falling back first to the predecessor version and then to the constitution's current settings. */
     fun pin(versionId: UUID, constitutionId: UUID, predecessorVersionId: UUID?, explicitRevisionId: UUID? = null) {
         val inherited = predecessorVersionId?.let {
             jdbc.query(
@@ -69,6 +73,7 @@ class SettingsRepository(private val jdbc: JdbcTemplate, private val mapper: Obj
         )
     }
 
+    /** Loads the settings revision referenced by a version's structural settings pin. */
     fun forVersion(versionId: UUID): SettingsRevision =
         jdbc.query(
             "SELECT constitution_id, structural_settings_revision_id FROM constitution_versions WHERE id = ?",

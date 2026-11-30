@@ -24,6 +24,7 @@ data class MigrationCaptureRequest(
 
 @Service
 class MigrationCaptureService(private val captures: MigrationCaptureRepository, private val documents: DocumentService, private val mapper: ObjectMapper) {
+    /** Validates captured evidence and records its document revision so a matching attempt can be replayed. */
     @Transactional
     fun create(request: MigrationCaptureRequest, actor: Actor): DocumentDto {
         require(request.title.length in 1..512 && (request.description?.length ?: 0) <= 10000) { "Invalid capture metadata" }
@@ -43,5 +44,7 @@ class MigrationCaptureService(private val captures: MigrationCaptureRepository, 
         captures.save(actor.id, request.attemptId, hash, stored.id, stored.revision.revision)
         return stored
     }
+
+    /** Computes the hexadecimal SHA-256 used to check captured bytes and match retry payloads. */
     private fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 }

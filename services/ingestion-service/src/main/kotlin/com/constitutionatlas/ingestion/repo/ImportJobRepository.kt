@@ -17,6 +17,10 @@ class ImportJobRepository(
     private val objectMapper: ObjectMapper,
     private val publicationOutbox: ImportPublicationOutbox,
 ) {
+    /**
+     * Inserts a pending-review job and returns its identity, or null when an idempotency constraint wins a
+     * concurrent insert.
+     */
     fun insertPending(payload: Any, submittedBy: UUID, batchId: UUID? = null, idempotencyKey: String? = null, checksum: String? = null): UUID? {
         val id = UUID.randomUUID()
         val inserted = jdbc.update(
@@ -31,30 +35,35 @@ class ImportJobRepository(
         return if (inserted == 1) id else null
     }
 
+    /** Persists an import batch owned by the supplied principal and returns its generated identity. */
     fun createBatch(ownerId: UUID): UUID {
         val id = UUID.randomUUID()
         jdbc.update("INSERT INTO import_batches (id, owner_id) VALUES (?, ?)", id, ownerId)
         return id
     }
 
+    /** Returns the owner of a non-expired batch, or null when no accessible batch row remains. */
     fun batchOwner(batchId: UUID): UUID? = jdbc.query(
         "SELECT owner_id FROM import_batches WHERE id = ? AND expires_at > NOW()",
         { rs, _ -> rs.getObject("owner_id", UUID::class.java) },
         batchId,
     ).firstOrNull()
 
+    /** Locks a non-expired batch row and returns its owner for serialized item admission. */
     fun batchOwnerForUpdate(batchId: UUID): UUID? = jdbc.query(
         "SELECT owner_id FROM import_batches WHERE id = ? AND expires_at > NOW() FOR UPDATE",
         { rs, _ -> rs.getObject("owner_id", UUID::class.java) },
         batchId,
     ).firstOrNull()
 
+    /** Loads a batch's jobs in creation and identity order. */
     fun batchItems(batchId: UUID): List<ImportJobDto> = jdbc.query(
         "SELECT id FROM import_jobs WHERE batch_id = ? ORDER BY created_at, id",
         { rs, _ -> rs.getObject("id", UUID::class.java) },
         batchId,
     ).mapNotNull(::find)
 
+    /** Returns the batch-scoped idempotent job together with its recorded payload checksum. */
     fun findBatchItem(batchId: UUID, idempotencyKey: String): Pair<ImportJobDto, String?>? = jdbc.query(
         "SELECT id, payload_sha256 FROM import_jobs WHERE batch_id = ? AND idempotency_key = ?",
         { rs, _ -> rs.getObject("id", UUID::class.java) to rs.getString("payload_sha256") },
@@ -62,6 +71,7 @@ class ImportJobRepository(
         idempotencyKey,
     ).firstOrNull()?.let { (id, hash) -> find(id)?.let { it to hash } }
 
+    /** Returns a submitter-scoped direct-import receipt and checksum outside any batch. */
     fun findDirectItem(submittedBy: UUID, idempotencyKey: String): Pair<ImportJobDto, String?>? = jdbc.query(
         "SELECT id, payload_sha256 FROM import_jobs WHERE batch_id IS NULL AND submitted_by = ? AND idempotency_key = ?",
         { rs, _ -> rs.getObject("id", UUID::class.java) to rs.getString("payload_sha256") },
@@ -69,6 +79,10 @@ class ImportJobRepository(
         idempotencyKey,
     ).firstOrNull()?.let { (id, hash) -> find(id)?.let { it to hash } }
 
+    /**
+     * Atomically marks a publishing import complete and enqueues its audit and search events, rejecting an
+     * invalid publication state.
+     */
     @Transactional
     fun complete(jobId: UUID, versionId: UUID, actorId: UUID) {
         val request = request(jobId) ?: error("Import payload missing")
@@ -101,6 +115,10 @@ class ImportJobRepository(
         publicationOutbox.enqueue(jobId, "search_reindex", mapOf("versionId" to versionId))
     }
 
+    /**
+     * Claims eligible or stale preparation with a fresh attempt identity and clears prior preparation-failure
+     * diagnostics.
+     */
     @Transactional
     fun claimPreparation(jobId: UUID, actorId: UUID): UUID? {
         val attempt = UUID.randomUUID()
@@ -114,26 +132,34 @@ class ImportJobRepository(
         return attempt.takeIf { changed }
     }
 
+    /** Records editor confirmation only while the job is pending review and has no reserved version. */
     fun confirmOutline(jobId: UUID, actorId: UUID): Boolean = jdbc.update(
         "UPDATE import_jobs SET outline_confirmed_by = ?, outline_confirmed_at = NOW(), updated_at = NOW() WHERE id = ? AND status = 'pending_review' AND version_id IS NULL",
         actorId,
         jobId,
     ) == 1
 
+    /** Reports whether the job has a recorded outline confirmer, returning false for an unknown job. */
     fun isOutlineConfirmed(jobId: UUID): Boolean = jdbc.query(
         "SELECT outline_confirmed_by IS NOT NULL FROM import_jobs WHERE id = ?",
         { rs, _ -> rs.getBoolean(1) },
         jobId,
     ).firstOrNull() ?: false
 
+    /** Pins a version to the current preparation attempt and rejects a competing or changed reservation. */
     fun reserveVersion(jobId: UUID, versionId: UUID, attempt: UUID) {
         check(jdbc.update("UPDATE import_jobs SET version_id = ? WHERE id = ? AND status = 'preparing' AND preparation_attempt = ? AND (version_id IS NULL OR version_id = ?)", versionId, jobId, attempt, versionId) == 1) { "Import draft reservation changed" }
     }
 
+    /** Returns the matching active preparation attempt to pending review with its prepared version. */
     fun prepared(jobId: UUID, versionId: UUID, attempt: UUID) {
         jdbc.update("UPDATE import_jobs SET status = 'pending_review', version_id = ?, updated_at = NOW() WHERE id = ? AND status = 'preparing' AND preparation_attempt = ?", versionId, jobId, attempt)
     }
 
+    /**
+     * Marks only the matching active attempt failed and appends its preparation diagnostic in the same
+     * transaction.
+     */
     @Transactional
     fun preparationFailed(jobId: UUID, attempt: UUID, message: String) {
         if (jdbc.update("UPDATE import_jobs SET status = 'failed', updated_at = NOW() WHERE id = ? AND status = 'preparing' AND preparation_attempt = ?", jobId, attempt) == 1) {
@@ -141,6 +167,10 @@ class ImportJobRepository(
         }
     }
 
+    /**
+     * Pins the reviewed snapshot's generation and settings revision and records approval only for a matching
+     * pending job.
+     */
     @Transactional
     fun approve(jobId: UUID, actorId: UUID, snapshot: OrderedSnapshot, reason: String): Boolean {
         val changed = jdbc.update(
@@ -155,6 +185,7 @@ class ImportJobRepository(
         return changed
     }
 
+    /** Transitions a pending-review job to rejected and appends the review decision in the same transaction. */
     @Transactional
     fun reject(jobId: UUID, actorId: UUID, reason: String): Boolean {
         val changed = jdbc.update(
@@ -166,6 +197,7 @@ class ImportJobRepository(
         return changed
     }
 
+    /** Appends the actor, reason, and outcome to the import's review history. */
     private fun recordDecision(jobId: UUID, actorId: UUID, decision: String, reason: String) {
         jdbc.update(
             "INSERT INTO import_review_decisions (id, import_job_id, decision, reason, decided_by) VALUES (?, ?, ?, ?, ?)",
@@ -177,45 +209,53 @@ class ImportJobRepository(
         )
     }
 
+    /** Returns the import's review decisions in chronological order with identity tie-breaking. */
     fun reviewDecisions(jobId: UUID): List<ReviewDecisionDto> = jdbc.query(
         "SELECT id, decision, reason, decided_by, decided_at FROM import_review_decisions WHERE import_job_id = ? ORDER BY decided_at, id",
         { rs, _ -> ReviewDecisionDto(rs.getObject("id", UUID::class.java), rs.getString("decision"), rs.getString("reason"), rs.getObject("decided_by", UUID::class.java), rs.getObject("decided_at", java.time.OffsetDateTime::class.java)) },
         jobId,
     )
 
+    /** Transitions an approved job to publishing and records the publishing actor. */
     fun claimPublication(jobId: UUID, actorId: UUID): Boolean = jdbc.update(
         "UPDATE import_jobs SET status = 'publishing', published_by = ?, updated_at = NOW() WHERE id = ? AND status = 'approved'",
         actorId,
         jobId,
     ) == 1
 
+    /** Restores a still-publishing job to approved and clears its publishing actor for a later retry. */
     fun publishFailed(jobId: UUID) {
         jdbc.update("UPDATE import_jobs SET status = 'approved', published_by = NULL, updated_at = NOW() WHERE id = ? AND status = 'publishing'", jobId)
     }
 
+    /** Loads at most 50 publishing jobs untouched for two minutes for reconciliation. */
     fun stalePublications(): List<ImportJobDto> = jdbc.query(
         "SELECT id FROM import_jobs WHERE status = 'publishing' AND updated_at < NOW() - INTERVAL '2 minutes' ORDER BY updated_at LIMIT 50",
         { rs, _ -> rs.getObject("id", UUID::class.java) },
     ).mapNotNull(::find)
 
+    /** Returns the approved content generation and settings revision when approval pins exist. */
     fun approvedFingerprint(jobId: UUID): Pair<Long, UUID?>? = jdbc.query(
         "SELECT approved_generation, approved_settings_revision_id FROM import_jobs WHERE id = ? AND approved_generation IS NOT NULL",
         { rs, _ -> rs.getLong("approved_generation") to rs.getObject("approved_settings_revision_id", UUID::class.java) },
         jobId,
     ).firstOrNull()
 
+    /** Deserializes the job's staged import payload, returning null for an unknown job. */
     fun request(jobId: UUID): ImportRequest? = jdbc.query(
         "SELECT payload FROM import_jobs WHERE id = ?",
         { rs, _ -> objectMapper.readValue(rs.getString("payload"), ImportRequest::class.java) },
         jobId,
     ).firstOrNull()
 
+    /** Returns the principal that submitted the import, or null for an unknown job. */
     fun submitter(jobId: UUID): UUID? = jdbc.query(
         "SELECT submitted_by FROM import_jobs WHERE id = ?",
         { rs, _ -> rs.getObject("submitted_by", UUID::class.java) },
         jobId,
     ).firstOrNull()
 
+    /** Pages jobs by archive state and optional owner/status, newest first with stable identity ordering. */
     fun list(status: String?, limit: Int = 100, owner: UUID? = null, archived: Boolean = false, offset: Int = 0): List<ImportJobDto> {
         val sql = StringBuilder("SELECT id FROM import_jobs WHERE (archived_at IS NOT NULL) = ?")
         val args = mutableListOf<Any>(archived)
@@ -233,6 +273,10 @@ class ImportJobRepository(
         return jdbc.query(sql.toString(), { rs, _ -> rs.getObject("id", UUID::class.java) }, *args.toTypedArray()).mapNotNull(::find)
     }
 
+    /**
+     * Changes archive state only for a finished job owned by the supplied actor and reports whether it
+     * matched.
+     */
     fun setArchived(jobId: UUID, actorId: UUID, archived: Boolean): Boolean = jdbc.update(
         "UPDATE import_jobs SET archived_at = CASE WHEN ? THEN COALESCE(archived_at, NOW()) ELSE NULL END WHERE id = ? AND submitted_by = ? AND status IN ('completed', 'rejected', 'failed')",
         archived,
@@ -240,6 +284,7 @@ class ImportJobRepository(
         actorId,
     ) == 1
 
+    /** Marks the job failed and stores each supplied validation code and message. */
     fun fail(jobId: UUID, errors: List<Pair<String, String>>) {
         jdbc.update(
             "UPDATE import_jobs SET status = 'failed', updated_at = NOW() WHERE id = ?",
@@ -256,6 +301,7 @@ class ImportJobRepository(
         }
     }
 
+    /** Appends a typed JSON staging record to the import job. */
     fun stage(jobId: UUID, recordType: String, payload: Any) {
         jdbc.update(
             "INSERT INTO import_staging_records (id, import_job_id, record_type, payload) VALUES (?, ?, ?, ?::jsonb)",
@@ -266,6 +312,10 @@ class ImportJobRepository(
         )
     }
 
+    /**
+     * Projects a job, actor identities, available payload metadata, and persisted diagnostics into its public
+     * DTO.
+     */
     fun find(jobId: UUID): ImportJobDto? {
         val job = jdbc.query(
             "SELECT id, status, version_id, payload, submitted_by, prepared_by, approved_by, published_by, outline_confirmed_by FROM import_jobs WHERE id = ?",

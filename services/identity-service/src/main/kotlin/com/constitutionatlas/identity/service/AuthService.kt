@@ -65,6 +65,10 @@ class AuthService(
         }
     }
 
+    /**
+     * Checks password credentials and the login throttle, then selects the next authentication step. Returns a
+     * session for eligible users or a challenge when a second factor or enrollment is required.
+     */
     @Transactional(noRollbackFor = [UnauthorizedException::class, TooManyRequestsException::class])
     fun login(
         email: String,
@@ -127,6 +131,10 @@ class AuthService(
         return issueSession(user, clientIp, userAgent, mfaVerified = false, revokeTokenHash = revokeHash)
     }
 
+    /**
+     * Completes an outstanding login challenge using TOTP or a recovery code. Locks and rechecks the owner
+     * before consuming the challenge and issuing the verified session.
+     */
     @Transactional(noRollbackFor = [UnauthorizedException::class, TooManyRequestsException::class])
     fun completeMfaLogin(
         challengeToken: String,
@@ -165,6 +173,10 @@ class AuthService(
         )
     }
 
+    /**
+     * Begins TOTP enrollment for a session owner or the holder of a login enrollment challenge. An existing
+     * factor requires fresh proof before adding an authenticator.
+     */
     @Transactional(noRollbackFor = [UnauthorizedException::class, TooManyRequestsException::class])
     fun startEnroll(
         authorization: String?,
@@ -189,6 +201,10 @@ class AuthService(
         )
     }
 
+    /**
+     * Verifies the code against the pending authenticator secret, consumes the enrollment challenge and returns
+     * the recovery codes for the confirmed factor.
+     */
     @Transactional(noRollbackFor = [UnauthorizedException::class, TooManyRequestsException::class])
     fun confirmEnroll(
         authorization: String?,
@@ -249,6 +265,10 @@ class AuthService(
         )
     }
 
+    /**
+     * Verifies the enrolled TOTP for the locked session owner and records fresh MFA on that session, applying
+     * user and IP attempt limits.
+     */
     @Transactional(noRollbackFor = [UnauthorizedException::class, TooManyRequestsException::class])
     fun stepUp(
         authorization: String?,
@@ -268,6 +288,10 @@ class AuthService(
         authAudit.recordMfaChange(user.id, user.email, clientIp, userAgent, mapOf("kind" to "step_up"))
     }
 
+    /**
+     * Removes an enrolled authenticator after verifying a current code. Rejects removal when the account's role
+     * requires MFA.
+     */
     @Transactional(noRollbackFor = [UnauthorizedException::class, TooManyRequestsException::class])
     fun revokeMfa(
         authorization: String?,
@@ -289,6 +313,7 @@ class AuthService(
         authAudit.recordMfaChange(user.id, user.email, clientIp, userAgent, mapOf("kind" to "revoked"))
     }
 
+    /** Requires a valid TOTP from the signed-in user before replacing their recovery-code set. */
     @Transactional(noRollbackFor = [UnauthorizedException::class, TooManyRequestsException::class])
     fun regenerateRecovery(
         authorization: String?,
@@ -308,6 +333,10 @@ class AuthService(
         return MfaRecoveryDto(codes)
     }
 
+    /**
+     * Resolves a bearer credential to its actor. User sessions are rechecked under the account lock. Other
+     * supported credentials are resolved with their own scopes after deployment setup completes.
+     */
     @Transactional(noRollbackFor = [UnauthorizedException::class])
     fun me(bearerToken: String?): UserDto {
         val token = Tokens.requireBearer(bearerToken)
@@ -348,6 +377,10 @@ class AuthService(
         return UserDto(owner.id, owner.email, emptyList(), scopes = scopes)
     }
 
+    /**
+     * Sets the current account's preference to automatic or an enabled deployment language and returns the
+     * updated session view.
+     */
     fun updateLanguagePreference(bearerToken: String?, preference: String): UserDto {
         if (preference != "auto" && preference !in deploymentConfiguration.languages(setupRepository.get()).enabled) {
             throw BadRequestException("Unsupported language preference")
@@ -358,6 +391,7 @@ class AuthService(
         return identityRepository.toUserDto(user.copy(languagePreference = preference), hash, mfaProperties.stepUpTtl)
     }
 
+    /** Deletes the presented session and audits the logout when its owner can be identified. */
     @Transactional
     fun logout(bearerToken: String?, clientIp: String, userAgent: String?) {
         val hash = Tokens.sha256Hex(Tokens.requireBearer(bearerToken))
@@ -369,6 +403,7 @@ class AuthService(
         }
     }
 
+    /** Returns the current user's sessions with the calling session marked. */
     fun listSessions(bearerToken: String?): List<SessionInfoDto> {
         val token = Tokens.requireBearer(bearerToken)
         val hash = Tokens.sha256Hex(token)
@@ -376,6 +411,7 @@ class AuthService(
         return identityRepository.listSessions(user.id, hash)
     }
 
+    /** Checks session ownership under lock before removing one session and auditing the revocation. */
     @Transactional
     fun revokeSession(bearerToken: String?, sessionId: UUID, clientIp: String, userAgent: String?) {
         val user = requireLockedSession(bearerToken)
@@ -386,6 +422,7 @@ class AuthService(
         authAudit.record("session_revoked", user.id, user.id, user.email, clientIp, userAgent)
     }
 
+    /** Revokes every session owned by the signed-in account, including the caller's. */
     @Transactional
     fun revokeAllSessions(bearerToken: String?, clientIp: String, userAgent: String?) {
         val user = requireLockedSession(bearerToken)
@@ -393,11 +430,16 @@ class AuthService(
         authAudit.record("session_revoked", user.id, user.id, user.email, clientIp, userAgent, mapOf("scope" to "all"))
     }
 
+    /** Removes sessions past their absolute lifetime or the configured inactivity timeout. */
     fun purgeExpired() {
         val idleCutoff = Instant.now().minus(sessionProperties.idleTimeout)
         identityRepository.deleteExpiredSessions(idleCutoff)
     }
 
+    /**
+     * Returns the active session owner only when a second factor is enrolled and this session has fresh MFA
+     * proof.
+     */
     fun requireFreshStepUp(authorization: String?): StoredUser {
         val hash = Tokens.sha256Hex(Tokens.requireBearer(authorization))
         val user = requireActiveSession(hash)
@@ -408,10 +450,15 @@ class AuthService(
         return user
     }
 
+    /** Issues an MFA-verified session for the user returned by a successful passkey assertion. */
     @Transactional
     fun issuePasskeySession(user: StoredUser, clientIp: String, userAgent: String?): LoginResponse =
         issueSession(user, clientIp, userAgent, mfaVerified = true, revokeTokenHash = null)
 
+    /**
+     * Rechecks the locked account, required factor and setup eligibility before minting a bearer token. Stores
+     * its hash and expiry, records successful login and returns the plaintext once.
+     */
     private fun issueSession(
         user: StoredUser,
         clientIp: String,
@@ -447,6 +494,7 @@ class AuthService(
         )
     }
 
+    /** Resolves and locks the account from a live enrollment challenge or an existing session. */
     private fun enrollActor(
         authorization: String?,
         challengeToken: String?,
@@ -463,6 +511,7 @@ class AuthService(
         return user to null
     }
 
+    /** Resolves a bearer credential through the user-session checks. */
     fun requireSession(authorization: String?): StoredUser =
         requireActiveSession(Tokens.sha256Hex(Tokens.requireBearer(authorization)))
 
@@ -473,6 +522,7 @@ class AuthService(
         return requireSession(authorization)
     }
 
+    /** Locks and revalidates the calling user session, then checks the owner's current administrator role. */
     @Transactional(noRollbackFor = [UnauthorizedException::class])
     fun requireAdminSession(authorization: String?): StoredUser {
         val user = requireLockedSession(authorization)
@@ -491,7 +541,11 @@ class AuthService(
         identityRepository.clearThrottle(key)
     }
 
-    /** Revoke personal authentication material; automation service tokens have an independent lifecycle. */
+    /**
+     * Ends the user's sessions except an optional [keepSessionHash], clears pending MFA and passkey
+     * challenges, and revokes MCP keys, OAuth codes and access tokens. Registered passkeys, TOTP
+     * enrollment and independently managed service tokens persist.
+     */
     fun revokeCredentials(userId: UUID, keepSessionHash: String? = null) {
         if (keepSessionHash == null) {
             identityRepository.deleteSessionsForUser(userId)
@@ -504,29 +558,35 @@ class AuthService(
         oauthRepository.revokeAll(userId)
     }
 
+    /** Rejects the request if any supplied throttle key is still locked. */
     fun rejectLocked(vararg keys: String) {
         keys.forEach { rejectIfLocked(it) }
     }
 
+    /** Charges a failed attempt to each supplied throttle key. */
     fun recordLockedFailure(vararg keys: String) {
         keys.forEach { recordFailure(it) }
     }
 
+    /** Builds separate throttle keys for the MFA account and client IP. */
     private fun mfaKeys(userId: UUID, clientIp: String): Pair<String, String> =
         "mfa:$userId" to "mfa-ip:${clientIp.ifBlank { "unknown" }}"
 
+    /** Checks both the account and network MFA lockouts before accepting an attempt. */
     private fun rejectMfaThrottle(userId: UUID, clientIp: String) {
         val (userKey, ipKey) = mfaKeys(userId, clientIp)
         rejectIfLocked(userKey)
         rejectIfLocked(ipKey)
     }
 
+    /** Clears the account and IP failure counters after successful verification. */
     private fun clearMfaThrottle(userId: UUID, clientIp: String) {
         val (userKey, ipKey) = mfaKeys(userId, clientIp)
         identityRepository.clearThrottle(userKey)
         identityRepository.clearThrottle(ipKey)
     }
 
+    /** Charges a failed second-factor attempt to the account and IP counters. */
     private fun recordMfaFailure(userId: UUID, clientIp: String, challengeId: UUID? = null) {
         val (userKey, ipKey) = mfaKeys(userId, clientIp)
         recordFailure(userKey)
@@ -539,11 +599,13 @@ class AuthService(
         }
     }
 
+    /** Checks whether setup has completed or the caller is its designated administrator. */
     private fun setupAllows(userId: UUID): Boolean {
         val setup = setupRepository.get()
         return setup.completedAt != null || setup.bootstrapAdminId == userId
     }
 
+    /** Resolves a valid user session and enforces the account, setup and inactivity checks. */
     private fun requireActiveSession(tokenHash: String) =
         identityRepository.findUserByValidTokenHash(tokenHash)?.takeIf { setupAllows(it.id) }?.also {
             if (identityRepository.toUserDto(it).mfaRequired && !identityRepository.sessionMfaVerified(tokenHash)) {
@@ -557,6 +619,7 @@ class AuthService(
             }
         } ?: throw UnauthorizedException("Invalid or expired session")
 
+    /** Rejects a throttle key whose recorded lockout deadline is still in the future. */
     private fun rejectIfLocked(key: String) {
         val throttle = identityRepository.findThrottle(key) ?: return
         val lockedUntil = throttle.lockedUntil ?: return
@@ -566,6 +629,7 @@ class AuthService(
         }
     }
 
+    /** Advances the failure count using the configured threshold and lockout durations. */
     private fun recordFailure(key: String) {
         identityRepository.recordThrottleFailure(key, loginProperties.failureThreshold, loginProperties.lockouts.map { it.seconds })
     }

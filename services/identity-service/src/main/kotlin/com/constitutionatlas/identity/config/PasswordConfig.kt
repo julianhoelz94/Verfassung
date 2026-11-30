@@ -7,6 +7,7 @@ import org.springframework.security.crypto.password.PasswordEncoder
 
 @Configuration
 class PasswordConfig {
+    /** Supplies the bcrypt encoder used for identity password hashes. */
     @Bean
     fun passwordEncoder(): PasswordEncoder = BCryptPasswordEncoder()
 }

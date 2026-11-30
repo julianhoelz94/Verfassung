@@ -15,10 +15,12 @@ import java.util.UUID
 
 @RestController
 class McpKeyController(private val keys: McpKeyService) {
+    /** Lists the signed-in user's MCP keys and their metadata. */
     @GetMapping("/mcp-keys")
     fun list(@RequestHeader(value = "Authorization", required = false) authorization: String?): List<McpKeyDto> =
         keys.list(authorization)
 
+    /** Issues a named, scoped MCP key for the caller and returns its plaintext secret once. */
     @PostMapping("/mcp-keys")
     @ResponseStatus(HttpStatus.CREATED)
     fun create(
@@ -27,6 +29,7 @@ class McpKeyController(private val keys: McpKeyService) {
         http: HttpServletRequest,
     ): McpKeyCreatedDto = keys.create(authorization, request, clientIp(http), http.getHeader("User-Agent"))
 
+    /** Replaces the secret for the caller's active key [id] and returns the replacement. */
     @PostMapping("/mcp-keys/{id}/rotate")
     fun rotate(
         @RequestHeader(value = "Authorization", required = false) authorization: String?,
@@ -34,6 +37,7 @@ class McpKeyController(private val keys: McpKeyService) {
         http: HttpServletRequest,
     ): McpKeyCreatedDto = keys.rotate(authorization, id, clientIp(http), http.getHeader("User-Agent"))
 
+    /** Revokes the caller's MCP key identified by [id]. */
     @DeleteMapping("/mcp-keys/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun revoke(

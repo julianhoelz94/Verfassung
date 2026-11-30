@@ -12,27 +12,35 @@ import java.util.UUID
 
 @Service
 class WikiService(private val repo: WikiRepository, private val media: WikiMedia) {
+    /** Returns the currently published revision, or null if this Wiki target has none. */
     fun published(targetType: String, targetId: UUID): WikiPageRevision? {
         val kind = requireTarget(targetType, targetId)
         return repo.published(kind, targetId)
     }
 
+    /** Returns the latest revision for editing, or null if no page revision exists. */
     fun draft(targetType: String, targetId: UUID): WikiPageRevision? {
         val kind = requireTarget(targetType, targetId)
         return repo.latest(kind, targetId)
     }
 
+    /** Lists a bounded page of revision history for an existing Wiki target. */
     fun history(targetType: String, targetId: UUID, limit: Int = 25, offset: Int = 0): List<WikiPageRevision> {
         val kind = requireTarget(targetType, targetId)
         require(limit in 1..100 && offset >= 0) { "History page must have a limit of 1–100 and non-negative offset" }
         return repo.history(kind, targetId, limit, offset)
     }
 
+    /** Returns a specific revision of the target only if it has been published. */
     fun publishedRevision(targetType: String, targetId: UUID, revisionId: UUID): WikiPageRevision? {
         val kind = requireTarget(targetType, targetId)
         return repo.publishedRevision(kind, targetId, revisionId)
     }
 
+    /**
+     * Validates page content and document pins, then appends against the expected revision under lock. An
+     * identical retry of the current draft returns that revision.
+     */
     @Transactional
     fun save(targetType: String, targetId: UUID, request: SaveWikiPage, actorId: UUID): WikiPageRevision {
         val kind = requireTarget(targetType, targetId)
@@ -69,6 +77,10 @@ class WikiService(private val repo: WikiRepository, private val media: WikiMedia
         return repo.revision(kind, targetId, id)!!
     }
 
+    /**
+     * Publishes the latest revision after checking that its image and citation pins still match links scoped to
+     * the draft.
+     */
     @Transactional
     fun publish(targetType: String, targetId: UUID, revisionId: UUID, authorization: String? = null): WikiPageRevision {
         val kind = requireTarget(targetType, targetId)
@@ -82,6 +94,7 @@ class WikiService(private val repo: WikiRepository, private val media: WikiMedia
         return repo.revision(kind, targetId, revisionId)!!
     }
 
+    /** Validates the target and maps a country jurisdiction back to the shared country Wiki identity. */
     private fun requireTarget(targetType: String, targetId: UUID): String {
         require(targetType in setOf("country", "constitution", "jurisdiction")) { "Invalid wiki target type" }
         if (!repo.targetExists(targetType, targetId)) throw NotFoundException("Wiki target not found")

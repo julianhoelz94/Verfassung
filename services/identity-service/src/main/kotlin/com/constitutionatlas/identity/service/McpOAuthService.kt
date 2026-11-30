@@ -36,6 +36,10 @@ class McpOAuthService(
     val issuer: String get() = publicBaseUrl.trimEnd('/')
     val resource: String get() = "$issuer/mcp"
 
+    /**
+     * Validates a public client's name and redirect URIs and applies the per-IP registration limit before
+     * storing it.
+     */
     @Transactional
     fun register(name: String, redirectUris: List<String>, clientIp: String): OAuthClient {
         if (name.trim().length !in 1..100 || redirectUris.isEmpty() || redirectUris.size > 5 || redirectUris.distinct().size != redirectUris.size) {
@@ -46,6 +50,7 @@ class McpOAuthService(
         return oauth.registerClient(name.trim(), redirectUris)
     }
 
+    /** Resolves a registered client only for the configured resource and an exact registered redirect URI. */
     fun client(clientId: String, redirectUri: String, requestedResource: String): OAuthClient {
         if (requestedResource != resource) throw BadRequestException("Invalid MCP resource")
         val client = oauth.client(parseClientId(clientId)) ?: throw BadRequestException("Unknown OAuth client")
@@ -53,6 +58,10 @@ class McpOAuthService(
         return client
     }
 
+    /**
+     * Checks the consenting user's session, client, scopes and S256 challenge before issuing an authorization
+     * code bound to that client and redirect URI.
+     */
     @Transactional
     fun authorize(
         authorization: String?,
@@ -84,6 +93,10 @@ class McpOAuthService(
         return "$redirectUri${separator}code=${URLEncoder.encode(code, StandardCharsets.UTF_8)}$encodedState"
     }
 
+    /**
+     * Exchanges a live authorization code once after rechecking its owner, client, redirect URI, resource and
+     * PKCE verifier. Returns the access token to the client.
+     */
     @Transactional
     fun redeem(grantType: String, code: String, clientId: String, redirectUri: String, codeVerifier: String, requestedResource: String): McpOAuthToken {
         if (grantType != "authorization_code" || requestedResource != resource || !codeVerifier.matches(Regex("[A-Za-z0-9._~-]{43,128}"))) {
@@ -105,19 +118,24 @@ class McpOAuthService(
         return McpOAuthToken(token, scope = stored.scopes.joinToString(" "))
     }
 
+    /** Revokes the access token by the hash of its presented value. */
     fun revoke(token: String) = oauth.revokeToken(Tokens.sha256Hex(token))
 
+    /** Lists active client grants for the current session owner. */
     fun grants(authorization: String?): List<OAuthGrant> = oauth.activeGrants(auth.requireSession(authorization).id)
 
+    /** Invalidates the specified client's grants for the locked session owner. */
     @Transactional
     fun revokeGrant(authorization: String?, clientId: UUID) = oauth.revokeGrant(auth.requireLockedSession(authorization).id, clientId)
 
+    /** Parses the registered client UUID or reports an invalid OAuth client ID. */
     private fun parseClientId(value: String): UUID = try {
         UUID.fromString(value)
     } catch (_: IllegalArgumentException) {
         throw BadRequestException("Invalid OAuth client ID")
     }
 
+    /** Requires an absolute HTTPS redirect or loopback HTTP URI. Rejects wildcards, credentials and fragments. */
     private fun validateRedirect(value: String) {
         if (value.length > 2048 || '*' in value) throw BadRequestException("Invalid redirect URI")
         val uri = try {

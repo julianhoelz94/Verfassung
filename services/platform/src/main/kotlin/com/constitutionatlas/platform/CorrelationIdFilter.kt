@@ -8,6 +8,10 @@ import org.springframework.web.filter.OncePerRequestFilter
 import java.util.UUID
 
 class CorrelationIdFilter : OncePerRequestFilter() {
+    /**
+     * Reuses a valid incoming correlation ID or generates one, places it in the response and logging
+     * context, and clears the context when the request exits.
+     */
     override fun doFilterInternal(
         request: HttpServletRequest,
         response: HttpServletResponse,

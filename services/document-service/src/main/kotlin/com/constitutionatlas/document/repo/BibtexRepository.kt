@@ -23,6 +23,7 @@ class BibtexRepository(private val jdbc: JdbcTemplate, private val mapper: Objec
         ).firstOrNull()
     }
 
+    /** Saves the request hash and serialized import result so this actor's operation can be replayed. */
     fun complete(actorId: UUID, operationId: String, hash: String, result: BibtexImportDto) {
         jdbc.update(
             "INSERT INTO document_bibtex_import_receipts (actor_id, operation_id, request_hash, result_json) VALUES (?, ?, ?, ?::jsonb)",

@@ -41,12 +41,18 @@ class AmendmentService(
     private val publishAttempts: com.constitutionatlas.amendment.repo.ChangeRecordPublishAttemptRepository,
     private val diffReview: AmendmentDiffReviewService,
 ) {
+    /**
+     * Lists change records linking to the target version, optionally restricting the source version, and adds
+     * reader links.
+     */
     fun listForVersion(versionId: UUID, sourceVersionId: UUID?): List<AmendmentDto> =
         amendmentRepository.listForTargetVersion(versionId, sourceVersionId).readerLinks()
 
+    /** Returns published change records for the constitution with links to their cited passages. */
     fun listForConstitution(constitutionId: UUID): List<AmendmentDto> =
         amendmentRepository.listPublishedForConstitution(constitutionId).readerLinks()
 
+    /** Lists staff-visible change records, optionally filtered by publication and review status. */
     fun listStaffForConstitution(
         constitutionId: UUID,
         status: String? = null,
@@ -54,10 +60,12 @@ class AmendmentService(
     ): List<AmendmentDto> =
         amendmentRepository.listStaffForConstitution(constitutionId, status, reviewStatus).readerLinks()
 
+    /** Loads the public amendment revision with reader links or reports a missing amendment. */
     fun getPublishedAmendment(id: UUID): AmendmentDto =
         amendmentRepository.getPublishedAmendment(id)?.readerLinks()
             ?: throw NotFoundException("amendment not found")
 
+    /** Returns the latest revision and staff-only fields, including changes that have yet to be published. */
     fun getStaffAmendment(id: UUID): AmendmentDto {
         val tipRevisionId =
             amendmentRepository.findTipRevisionId(id)
@@ -66,9 +74,11 @@ class AmendmentService(
             ?: throw NotFoundException("amendment not found")
     }
 
+    /** Lists published amendments affecting the article number within this constitution, with links to their passages. */
     fun listForArticle(constitutionId: UUID, articleNumber: String): List<AmendmentDto> =
         amendmentRepository.listForArticle(constitutionId, articleNumber).readerLinks()
 
+    /** Loads the revision history and adds reader links for each revision's change rows. */
     fun listRevisions(amendmentId: UUID): List<AmendmentRevisionDto> {
         if (!amendmentRepository.amendmentExists(amendmentId)) {
             throw NotFoundException("amendment not found")
@@ -77,6 +87,10 @@ class AmendmentService(
         return amendmentRepository.listRevisions(amendmentId).map { it.copy(changes = it.changes.readerLinks(link)) }
     }
 
+    /**
+     * Creates a draft with its first revision and validated change rows. A matching publication attempt returns
+     * the reserved revision.
+     */
     @Transactional
     fun createAmendment(constitutionId: UUID, request: AmendmentWriteRequest, actor: Actor): AmendmentDto {
         val requestHash = java.security.MessageDigest.getInstance("SHA-256").digest(request.toString().toByteArray()).joinToString("") { "%02x".format(it) }
@@ -123,6 +137,10 @@ class AmendmentService(
             ?: throw IllegalStateException("created amendment not readable")
     }
 
+    /**
+     * Appends a successor to the locked revision tip, inheriting omitted snapshot pins and rejecting a branch in
+     * the revision chain.
+     */
     @Transactional
     fun appendRevision(amendmentId: UUID, request: AmendmentWriteRequest, actor: Actor): AmendmentDto {
         rejectKind(request.kind)
@@ -166,9 +184,14 @@ class AmendmentService(
             ?: throw IllegalStateException("appended revision not readable")
     }
 
+    /** Publishes the current revision using the normal snapshot review requirements. */
     @Transactional
     fun publishAmendment(amendmentId: UUID): AmendmentDto = publishAmendment(amendmentId, quoteReviewConfirmed = false)
 
+    /**
+     * Checks review completion when required and validates exact change references before publishing the locked
+     * tip. Conflicting published pins raise a conflict.
+     */
     private fun publishAmendment(amendmentId: UUID, quoteReviewConfirmed: Boolean): AmendmentDto {
         amendmentRepository.lockAmendment(amendmentId)
         if (!amendmentRepository.amendmentExists(amendmentId)) {
@@ -271,6 +294,7 @@ class AmendmentService(
         return publishAmendment(amendmentId, quoteReviewConfirmed = true)
     }
 
+    /** Marks the amendment withdrawn, clears its published-tip flags and returns the latest staff-visible revision. */
     @Transactional
     fun withdrawAmendment(amendmentId: UUID): AmendmentDto {
         if (!amendmentRepository.amendmentExists(amendmentId)) {
@@ -284,6 +308,7 @@ class AmendmentService(
             ?: throw IllegalStateException("withdrawn amendment not readable")
     }
 
+    /** Adds a revision that links the existing change record to the target snapshot and resolves its change rows. */
     @Transactional
     fun linkTarget(amendmentId: UUID, request: LinkTargetRequest, actor: Actor): AmendmentDto {
         val status = amendmentRepository.getAmendmentStatus(amendmentId)
@@ -318,6 +343,10 @@ class AmendmentService(
     private fun linkedChanges(tip: AmendmentDto, sourceVersionId: UUID?, targetVersionId: UUID): List<AmendmentChangeWriteRequest> =
         AmendmentLinkedChanges(contentClient).link(tip, sourceVersionId, targetVersionId)
 
+    /**
+     * Compares distinct source and target snapshots, returning suggested change rows, hierarchical diff
+     * candidates and settings impact.
+     */
     fun suggest(request: SuggestRequest): SuggestResponse {
         if (request.sourceVersionId == request.targetVersionId) {
             throw IllegalArgumentException("sourceVersionId and targetVersionId must differ")
@@ -347,6 +376,10 @@ class AmendmentService(
         )
     }
 
+    /**
+     * Flags published amendments whose reviewed pin for the requested legal version differs from its current
+     * editorial tip.
+     */
     fun refreshReviewStatus(constitutionId: UUID, legalVersionId: UUID): RefreshReviewStatusResponse {
         val requested = catalogClient.getVersion(legalVersionId)
             ?: throw IllegalArgumentException("unknown legalVersionId")
@@ -358,6 +391,8 @@ class AmendmentService(
         val liveTip = requested.currentVersionId ?: requested.id
         val cache = HashMap<UUID, CatalogVersionRef?>()
         cache[legalVersionId] = requested
+
+        /** Caches catalog lookups, including misses, while checking this register refresh. */
         fun version(id: UUID): CatalogVersionRef? {
             if (id in cache) {
                 return cache[id]
@@ -373,6 +408,7 @@ class AmendmentService(
         return RefreshReviewStatusResponse(flaggedAmendmentIds = flagged)
     }
 
+    /** Checks whether either reviewed snapshot pin is stale for this legal version. */
     private fun pinStaleForLegal(
         row: PublishedPinRow,
         legalId: UUID,
@@ -382,12 +418,14 @@ class AmendmentService(
         pinStale(row.reviewedSourceTipId, legalId, liveTip, version) ||
             pinStale(row.reviewedTargetTipId, legalId, liveTip, version)
 
+    /** Resolves the quoted version to its current editorial tip, falling back to the version itself. */
     private fun liveTip(versionId: UUID): UUID {
         val version = catalogClient.getVersion(versionId)
             ?: throw IllegalArgumentException("unknown quoted version")
         return version.currentVersionId ?: version.id
     }
 
+    /** Treats a pin as stale only when it resolves to this legal version and differs from the live tip. */
     private fun pinStale(
         pin: UUID?,
         legalId: UUID,
@@ -402,14 +440,17 @@ class AmendmentService(
         return pinLegal == legalId
     }
 
+    /** Rejects the unsupported kind field on amendment writes. */
     private fun rejectKind(kind: String?) {
         if (kind != null) {
             throw IllegalArgumentException("kind is not accepted")
         }
     }
 
+    /** Trims the supplied comment and represents a missing comment as empty text. */
     private fun normalizeComment(comment: String?): String = comment?.trim().orEmpty()
 
+    /** Trims document references and requires at least one of URL, file ID or label per entry. */
     private fun normalizeDocuments(documents: List<AmendmentDocumentDto>): List<AmendmentDocumentDto> =
         documents.map { document ->
             val url = document.url?.trim()?.ifBlank { null }
@@ -421,6 +462,7 @@ class AmendmentService(
             AmendmentDocumentDto(url = url, fileId = fileId, label = label)
         }
 
+    /** Requires each change to be classified as added, changed or removed. */
     private fun validateChanges(changeTypes: List<String>) {
         changeTypes.forEach { type ->
             if (type !in ALLOWED_CHANGE_TYPES) {
@@ -429,6 +471,7 @@ class AmendmentService(
         }
     }
 
+    /** Maps published source and target uniqueness failures to their corresponding amendment conflicts. */
     private fun pinConflict(ex: DataIntegrityViolationException): ConflictException {
         val message = ex.mostSpecificCause.message.orEmpty()
         return when {
@@ -443,17 +486,24 @@ class AmendmentService(
     /** Uses a fresh owner cache for each response; Catalog outages leave only links unavailable. */
     private fun referenceLinker(): (AmendmentUnitRefDto) -> String? = AmendmentReaderLinks(catalogClient)::link
 
+    /** Adds deep links to the before and after references on each change using the supplied resolver. */
     private fun List<AmendmentChangeDto>.readerLinks(link: (AmendmentUnitRefDto) -> String?): List<AmendmentChangeDto> = map { change ->
         change.copy(beforeRef = change.beforeRef?.let { it.copy(deepLink = link(it)) }, afterRef = change.afterRef?.let { it.copy(deepLink = link(it)) })
     }
 
+    /** Adds reader links across all amendments with one lookup cache for the response. */
     private fun List<AmendmentDto>.readerLinks(): List<AmendmentDto> {
         val link = referenceLinker()
         return map { it.copy(changes = it.changes.readerLinks(link)) }
     }
 
+    /** Adds reader links to the changes in a single amendment response. */
     private fun AmendmentDto.readerLinks(): AmendmentDto = copy(changes = changes.readerLinks(referenceLinker()))
 
+    /**
+     * Keeps the reference's logical identity for another version while clearing snapshot-specific IDs and
+     * display fields.
+     */
     private fun AmendmentUnitRefDto.forVersion(versionId: UUID?): AmendmentUnitRefDto = copy(
         versionId = versionId,
         occurrenceId = null,

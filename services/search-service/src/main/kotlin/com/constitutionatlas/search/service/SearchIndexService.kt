@@ -15,6 +15,10 @@ class SearchIndexService(
     private val indexSource: IndexSource,
     private val searchRepository: SearchRepository,
 ) {
+    /**
+     * Serializes rebuilds and transactionally replaces the index from published content. Load or write
+     * failures preserve the committed index.
+     */
     @Transactional
     fun reindex(): ReindexResult {
         searchRepository.lockForRebuild()
@@ -23,6 +27,7 @@ class SearchIndexService(
         return ReindexResult(documents.size, "ready")
     }
 
+    /** Clamps page size to 1–50 and offset to zero or greater before querying the index. */
     fun search(query: SearchQuery): SearchPage =
         searchRepository.search(
             query.copy(
@@ -31,6 +36,7 @@ class SearchIndexService(
             ),
         )
 
+    /** Reads all facet groups within one repeatable-read transaction to keep their counts consistent. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun facets(): SearchFacets = searchRepository.facets()
 }

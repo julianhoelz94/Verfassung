@@ -21,6 +21,7 @@ class RestContentClient(
 ) : ContentClient {
     private val client: RestClient = timedRestClient(contentUrl)
 
+    /** Fetches every page of source articles so review and successor copying see the full version. */
     override fun listArticles(versionId: UUID): List<ContentTreeArticle> {
         val articles = mutableListOf<ContentTreeArticle>()
         try {
@@ -51,6 +52,7 @@ class RestContentClient(
         return articles
     }
 
+    /** Sends the complete replacement article list to Content for the target version. */
     override fun replaceArticles(versionId: UUID, articles: List<ArticleWritePayload>) {
         try {
             val request = client.put()
@@ -63,6 +65,7 @@ class RestContentClient(
         }
     }
 
+    /** Patches an article's title and body in Content. */
     override fun updateArticle(articleId: UUID, title: String, body: String) {
         try {
             val request = client.patch()
@@ -83,6 +86,7 @@ class RestContentClient(
         }
     }
 
+    /** Adds the configured downstream bearer credential to the request. */
     private fun authorize(spec: RestClient.RequestHeadersSpec<*>) {
         if (!bearerToken.isNullOrBlank()) {
             spec.header("Authorization", bearerHeader(bearerToken))
@@ -95,11 +99,13 @@ class RestContentClient(
     }
 }
 
+/** Prefixes the token with Bearer unless it already includes the scheme. */
 internal fun bearerHeader(token: String): String =
     if (token.startsWith("Bearer ")) token else "Bearer $token"
 
 @Configuration
 class ContentClientConfig {
+    /** Configures the Content HTTP client with the service URL and optional credential. */
     @Bean
     @ConditionalOnMissingBean(ContentClient::class)
     fun contentClient(

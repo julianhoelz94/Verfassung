@@ -16,13 +16,28 @@ internal val wikiLinkTypes = setOf("country_wiki", "constitution_wiki", "jurisdi
 internal val materialLinkTypes = setOf("amendment_material", "change_material", "lifecycle_material")
 
 interface LinkTargetClient {
+    /** Checks whether the public version cites the exact document and revision. */
     fun isPassageCitationPublic(versionId: UUID, documentId: UUID, revision: Int): Boolean = false
+
+    /** Requires the owning service to recognize the target with the supplied authorization. */
     fun requireTarget(targetType: String, targetId: UUID, authorization: String?)
+
+    /** Checks whether the target is public, using the revision scope for target types with scoped visibility. */
     fun isPublic(targetType: String, targetId: UUID, scopeRevisionId: UUID?): Boolean
+
+    /** Validates the revision against its amendment and the caller's publication constraint. */
     fun requireAmendmentRevision(targetId: UUID, scopeRevisionId: UUID, authorization: String?, allowPublished: Boolean)
+
+    /** Returns the scope revisions used to resolve links inherited by an amendment revision. */
     fun amendmentAncestry(targetId: UUID, scopeRevisionId: UUID, authorization: String?): List<UUID>
+
+    /** Returns the amendment's published revision ID when one can be resolved. */
     fun publishedAmendmentRevision(targetId: UUID): UUID?
+
+    /** Requires the specified wiki revision to be the editable draft for its target. */
     fun requireWikiRevision(targetType: String, targetId: UUID, scopeRevisionId: UUID, authorization: String?)
+
+    /** Checks whether the public wiki revision references the exact document revision. */
     fun isWikiImagePublic(targetType: String, targetId: UUID, scopeRevisionId: UUID, documentId: UUID, revision: Int): Boolean
 }
 
@@ -38,12 +53,14 @@ class RestLinkTargetClient(
     private val catalog = timedRestClient(catalogUrl)
     private val amendment = timedRestClient(amendmentUrl)
 
+    /** Reads the public content snapshot and matches the citation's document ID and revision number. */
     override fun isPassageCitationPublic(versionId: UUID, documentId: UUID, revision: Int): Boolean = runCatching {
         if (!isPublic("version", versionId, null)) return@runCatching false
         val snapshot = content.get().uri("/versions/$versionId/content").retrieve().body(com.constitutionatlas.platform.OrderedSnapshot::class.java)
         snapshot?.versionId == versionId && snapshot.documentCitations().any { it.documentId == documentId && it.documentRevision == revision }
     }.getOrDefault(false)
 
+    /** Forwards the target lookup to its owning service and maps a missing record to a missing link target. */
     override fun requireTarget(targetType: String, targetId: UUID, authorization: String?) {
         val (client, path) = when (targetType) {
             "import_job" -> ingestion to "/import-jobs/$targetId"
@@ -69,6 +86,7 @@ class RestLinkTargetClient(
         }
     }
 
+    /** Checks owner-specific publication state and returns false when the public lookup fails. */
     override fun isPublic(targetType: String, targetId: UUID, scopeRevisionId: UUID?): Boolean =
         runCatching {
             when (targetType) {
@@ -115,6 +133,7 @@ class RestLinkTargetClient(
             }
         }.getOrDefault(false)
 
+    /** Requires the latest amendment revision and rejects a published revision unless explicitly allowed. */
     override fun requireAmendmentRevision(targetId: UUID, scopeRevisionId: UUID, authorization: String?, allowPublished: Boolean) {
         require(authorization != null) { "Authorization is required" }
         val owner = amendment.get().uri("/amendments/$targetId")
@@ -131,6 +150,7 @@ class RestLinkTargetClient(
         }
     }
 
+    /** Reads the amendment service's revision ancestry with the supplied authorization. */
     override fun amendmentAncestry(targetId: UUID, scopeRevisionId: UUID, authorization: String?): List<UUID> {
         val call = amendment.get().uri("/amendments/$targetId/revisions/$scopeRevisionId/ancestry")
         val response = if (authorization != null) call.header("Authorization", authorization) else call
@@ -139,11 +159,13 @@ class RestLinkTargetClient(
         return ids.toList()
     }
 
+    /** Reads the published revision pointer, returning null when the amendment or pointer cannot be read. */
     override fun publishedAmendmentRevision(targetId: UUID): UUID? = runCatching {
         val owner = amendment.get().uri("/amendments/$targetId").retrieve().body(JsonNode::class.java)
         owner?.path("publishedRevisionId")?.scalarText()?.takeIf { it.isNotBlank() }?.let(UUID::fromString)
     }.getOrNull()
 
+    /** Checks that the catalog draft matches the requested revision and that it is still unpublished. */
     override fun requireWikiRevision(targetType: String, targetId: UUID, scopeRevisionId: UUID, authorization: String?) {
         require(authorization != null) { "Authorization is required" }
         require(targetType in wikiLinkTypes) { "Unsupported wiki link target" }
@@ -156,6 +178,7 @@ class RestLinkTargetClient(
         require(published?.path("id")?.scalarText() != scopeRevisionId.toString()) { "Published wiki image links are immutable" }
     }
 
+    /** Matches the exact document pin in the public wiki revision's image or citation list. */
     override fun isWikiImagePublic(targetType: String, targetId: UUID, scopeRevisionId: UUID, documentId: UUID, revision: Int): Boolean =
         runCatching {
             require(targetType in wikiLinkTypes) { "Unsupported wiki link target" }

@@ -20,6 +20,7 @@ data class StoredIdentitySettings(
 
 @Repository
 class IdentitySettingsRepository(private val jdbc: JdbcTemplate) {
+    /** Reads the site's stored registration policy and SMTP settings. */
     fun get(): StoredIdentitySettings =
         jdbc.queryForObject(
             "SELECT * FROM identity_settings WHERE id = TRUE",
@@ -40,6 +41,7 @@ class IdentitySettingsRepository(private val jdbc: JdbcTemplate) {
             )
         }!!
 
+    /** Persists registration and mail settings, including the encrypted SMTP credential. */
     fun update(settings: StoredIdentitySettings) {
         jdbc.update(
             """

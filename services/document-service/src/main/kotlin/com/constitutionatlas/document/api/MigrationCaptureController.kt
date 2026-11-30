@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 class MigrationCaptureController(private val captures: MigrationCaptureService, private val documents: DocumentService) {
+    /** Accepts migration evidence under an authenticated document writer's identity. */
     @PostMapping("/migration-captures")
     @ResponseStatus(HttpStatus.CREATED)
     fun create(@RequestHeader(value = "Authorization", required = false) authorization: String?, @RequestBody request: MigrationCaptureRequest): DocumentDto =

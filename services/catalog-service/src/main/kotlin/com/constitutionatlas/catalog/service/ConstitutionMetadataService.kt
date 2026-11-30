@@ -11,17 +11,20 @@ import java.util.UUID
 
 data class ConstitutionMetadata(val revisionId: UUID, val title: String, val slug: String, val predecessorId: UUID?)
 data class ConstitutionMetadataWrite(val expectedRevisionId: UUID, val title: String, val slug: String, val retainSlugAlias: Boolean = false) {
+    /** Rejects creation-only and unknown JSON properties on metadata updates. */
     @JsonAnySetter fun rejectUnknown(name: String, value: JsonNode): Unit = throw IllegalArgumentException("'$name' is creation-only or is not constitution metadata")
 }
 
 @Service
 class ConstitutionMetadataService(private val jdbc: JdbcTemplate) {
+    /** Loads the constitution's current metadata revision or reports missing metadata. */
     fun get(constitution: UUID): ConstitutionMetadata = jdbc.query(
         "SELECT r.id, r.title, r.slug, r.predecessor_id FROM constitution_metadata_revisions r JOIN constitutions c ON c.metadata_revision_id = r.id WHERE c.id = ?",
         { rs, _ -> ConstitutionMetadata(rs.getObject(1, UUID::class.java), rs.getString(2), rs.getString(3), rs.getObject(4, UUID::class.java)) },
         constitution,
     ).firstOrNull() ?: throw NotFoundException("Unknown constitution metadata")
 
+    /** Creates the initial revision, sets it as current, and reserves its slug in this jurisdiction. */
     fun initialize(constitution: UUID, jurisdiction: UUID, title: String, slug: String) {
         val id = UUID.randomUUID()
         jdbc.update("INSERT INTO constitution_metadata_revisions(id, constitution_id, title, slug) VALUES (?, ?, ?, ?)", id, constitution, title, slug)
@@ -29,6 +32,10 @@ class ConstitutionMetadataService(private val jdbc: JdbcTemplate) {
         jdbc.update("INSERT INTO constitution_slug_aliases(jurisdiction_id, slug, constitution_id) VALUES (?, ?, ?)", jurisdiction, slug, constitution)
     }
 
+    /**
+     * Appends a metadata revision under a constitution lock if the expected revision matches. Renaming a slug
+     * requires a permanent alias.
+     */
     @Transactional
     fun save(constitution: UUID, request: ConstitutionMetadataWrite): ConstitutionMetadata {
         val jurisdiction = jdbc.query("SELECT jurisdiction_id FROM constitutions WHERE id = ? FOR UPDATE", { rs, _ -> rs.getObject(1, UUID::class.java) }, constitution).firstOrNull()

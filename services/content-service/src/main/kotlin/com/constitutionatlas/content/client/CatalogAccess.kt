@@ -48,17 +48,26 @@ data class StructuralOutline(val kinds: List<StructuralLevel>)
 data class StructuralSettings(val id: UUID, val outline: StructuralOutline)
 
 interface CatalogClient {
+    /**
+     * Verifies that the version belongs to this import publication attempt. Clients without reservation
+     * support reject the operation.
+     */
     fun requireImportReservation(versionId: UUID, attemptId: UUID): Unit = throw UnsupportedOperationException("Import reservation lookup is unavailable")
+
+    /** Reads Catalog metadata for a version, returning null for an unknown version. */
     fun getVersion(versionId: UUID): CatalogVersion?
 
+    /** Reads the version's structural settings when the client supports them. */
     fun getSettings(versionId: UUID): StructuralSettings? = null
 }
 
 private object ContentDownstreamAuth {
     private val holder = ThreadLocal<String?>()
 
+    /** Returns the incoming authorization header associated with the current request thread. */
     fun header(): String? = holder.get()
 
+    /** Makes the incoming credential available during the supplied block and clears it in a finally clause. */
     fun withAuthorization(authorization: String?, block: () -> Unit) {
         holder.set(authorization)
         try {
@@ -71,6 +80,7 @@ private object ContentDownstreamAuth {
 
 @Component
 class ContentCatalogAuthFilter : OncePerRequestFilter() {
+    /** Scopes downstream authorization to the servlet request while the filter chain executes. */
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, filterChain: FilterChain) {
         ContentDownstreamAuth.withAuthorization(request.getHeader(HttpHeaders.AUTHORIZATION)) {
             filterChain.doFilter(request, response)
@@ -86,10 +96,12 @@ class RestCatalogClient(
         execution.execute(request, body)
     }.build()
 
+    /** Asks Catalog to verify the version and attempt ID against its import reservation. */
     override fun requireImportReservation(versionId: UUID, attemptId: UUID) {
         client.get().uri("/versions/{id}/import-reservation?attemptId={attempt}", versionId, attemptId).retrieve().toBodilessEntity()
     }
 
+    /** Loads a version's structural settings, translating HTTP client failures to Catalog unavailability. */
     override fun getSettings(versionId: UUID): StructuralSettings? =
         try {
             client.get().uri("/versions/{id}/settings", versionId).retrieve().body(StructuralSettings::class.java)
@@ -97,6 +109,7 @@ class RestCatalogClient(
             throw CatalogUnavailableException("catalog settings lookup failed", ex)
         }
 
+    /** Reads version metadata over HTTP, distinguishing unknown versions from Catalog failures. */
     override fun getVersion(versionId: UUID): CatalogVersion? =
         try {
             client.get()
@@ -116,6 +129,7 @@ class RestCatalogClient(
 
 @Component
 class PublicationGuard(private val catalogClient: CatalogClient) {
+    /** Rejects updates to a version that Catalog identifies as published. */
     fun requireWritable(versionId: UUID) {
         val version = catalogClient.getVersion(versionId) ?: return
         if (version.publicationStatus.equals("published", ignoreCase = true)) {
@@ -126,6 +140,10 @@ class PublicationGuard(private val catalogClient: CatalogClient) {
 
 @Component
 class ContentReadAccess(private val catalogClient: CatalogClient, private val identityClient: IdentityClient) {
+    /**
+     * Allows published snapshots to be read publicly and checks editorial roles or service scopes for
+     * unpublished versions. Inaccessible versions appear unknown.
+     */
     fun requireVisible(versionId: UUID, authorization: String?) {
         val version = catalogClient.getVersion(versionId) ?: throw NotFoundException("Unknown version")
         // Public listings show current legal editions, but published snapshot permalinks
@@ -145,6 +163,7 @@ class ContentReadAccess(private val catalogClient: CatalogClient, private val id
 
 @Configuration
 class CatalogClientConfig {
+    /** Configures the HTTP client used for Catalog version and reservation checks. */
     @Bean
     @ConditionalOnMissingBean(CatalogClient::class)
     fun catalogClient(@Value("\${catalog.api.url}") catalogUrl: String): CatalogClient =

@@ -9,9 +9,15 @@ import java.util.UUID
 
 /** Reuses revisions by content equality; ancestor draft tokens are not a sharing decision. */
 object OrderedSuccessorPlan {
+    /**
+     * Converts the target draft into ordered snapshot writes against the source. Unchanged nodes and text
+     * reuse source revisions, while split and merge operations supply lineage for new text revisions.
+     */
     fun build(source: List<DraftNode>, target: List<DraftNode>, operations: List<DraftOperation>): List<OrderedNodeWrite> {
         val nodes = mutableMapOf<UUID, DraftNode>()
         val texts = mutableMapOf<UUID, DraftEntry>()
+
+        /** Indexes source nodes and text by logical identity before comparing the target. */
         fun collect(node: DraftNode) {
             nodes[node.logicalId] = node
             node.content.forEach { entry -> entry.node?.let(::collect) ?: run { texts[requireNotNull(entry.logicalId)] = entry } }
@@ -24,6 +30,11 @@ object OrderedSuccessorPlan {
                 "merge_text" -> operation.parts.firstOrNull()?.let { part -> ancestry[part.logicalId] = operation.mergeIds.flatMap { ancestry[it].orEmpty() }.distinct() }
             }
         }
+
+        /**
+         * Builds child writes first so unchanged headings and ordered child revisions can reuse the source
+         * node revision.
+         */
         fun nodeWrite(node: DraftNode): OrderedNodeWrite {
             val original = nodes[node.logicalId]
             val content = node.content.map { entry ->
@@ -51,6 +62,7 @@ object OrderedSuccessorPlan {
         return target.map(::nodeWrite)
     }
 
+    /** Reuses an identical text revision or emits a write with its predecessor and other contributing revisions. */
     private fun textWrite(entry: DraftEntry, old: DraftEntry?, ancestry: List<UUID>): OrderedEntryWrite {
         if (old != null &&
             old.text == entry.text &&

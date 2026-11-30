@@ -23,6 +23,10 @@ class StructuredDraftService(
     private val drafts: StructuredDraftRepository,
     private val sources: StructuredSourceClient,
 ) {
+    /**
+     * Locks the owner's open session, checks its generation and source pins, and validates the combined
+     * operations before appending the batch and returning its preview.
+     */
     @Transactional
     fun save(authorization: String?, sessionId: UUID, request: StructuredDraftSave): StructuredDraftPreview {
         val actor = editor.actor(authorization)
@@ -54,6 +58,10 @@ class StructuredDraftService(
         return preview(authorization, sessionId)
     }
 
+    /**
+     * Replays operations against the pinned source and settings after checking session visibility and
+     * rejecting stale source revisions.
+     */
     @Transactional(readOnly = true)
     fun preview(authorization: String?, sessionId: UUID): StructuredDraftPreview {
         val actor = editor.actor(authorization)

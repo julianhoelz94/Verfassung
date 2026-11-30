@@ -58,6 +58,7 @@ class PasskeyService(
             .build()
     }
 
+    /** Lists the signed-in owner's passkey labels and credential identifiers for account management. */
     fun list(authorization: String?): List<PasskeyInfo> {
         val user = authService.requireSession(authorization)
         return repository.list(user.id).map {
@@ -65,6 +66,10 @@ class PasskeyService(
         }
     }
 
+    /**
+     * Begins WebAuthn registration for the locked session owner after verifying the password and any required
+     * step-up.
+     */
     @Transactional(noRollbackFor = [UnauthorizedException::class, com.constitutionatlas.identity.TooManyRequestsException::class])
     fun startEnrollment(authorization: String?, password: String): PasskeyStart {
         val user = authService.requireLockedSession(authorization)
@@ -73,6 +78,7 @@ class PasskeyService(
         return enrollmentOptions(user.id, user.email)
     }
 
+    /** Begins a first passkey registration using a pending login enrollment challenge bound to the account. */
     @Transactional
     fun startLoginEnrollment(challengeToken: String): PasskeyStart {
         val challenge = mfaService.requireChallenge(challengeToken, "enroll")
@@ -86,6 +92,10 @@ class PasskeyService(
         return enrollmentOptions(user.id, user.email)
     }
 
+    /**
+     * Builds credential creation options for this account and saves the verification request under a challenge
+     * identifier.
+     */
     private fun enrollmentOptions(userId: UUID, email: String): PasskeyStart {
         val handle = ByteBuffer.allocate(16).putLong(userId.mostSignificantBits).putLong(userId.leastSignificantBits).array()
         val request = rp.startRegistration(
@@ -102,6 +112,10 @@ class PasskeyService(
         return PasskeyStart(repository.storeChallenge(userId, "enroll", request.toJson()), mapper.readTree(request.toCredentialsCreateJson()))
     }
 
+    /**
+     * Verifies the new passkey for the locked owner, invalidates other sessions and marks the current session
+     * MFA-verified.
+     */
     @Transactional
     fun finishEnrollment(authorization: String?, challengeId: UUID, credential: JsonNode, label: String) {
         val user = authService.requireLockedSession(authorization)
@@ -113,6 +127,10 @@ class PasskeyService(
         identityRepository.markSessionMfa(hash, Instant.now())
     }
 
+    /**
+     * Completes first-factor enrollment during login. Verifies the new passkey, consumes the owner's pending
+     * enrollment challenge and issues a verified session.
+     */
     @Transactional
     fun finishLoginEnrollment(challengeToken: String, challengeId: UUID, credential: JsonNode, label: String, clientIp: String, userAgent: String?): LoginResponse {
         val loginChallenge = mfaService.requireChallenge(challengeToken, "enroll")
@@ -128,6 +146,10 @@ class PasskeyService(
         return authService.issuePasskeySession(user, clientIp, userAgent)
     }
 
+    /**
+     * Claims the registration challenge for this account, verifies the authenticator response and stores the
+     * credential's public key and counter.
+     */
     private fun verifyEnrollment(userId: UUID, challengeId: UUID, credential: JsonNode, label: String) {
         val challenge = repository.consumeChallenge(challengeId, "enroll") ?: throw BadRequestException("Passkey challenge expired")
         if (challenge.userId != userId) throw UnauthorizedException("Invalid credentials")
@@ -141,6 +163,10 @@ class PasskeyService(
         repository.insert(userId, result.keyId.id.bytes, result.publicKeyCose.bytes, result.signatureCount, safeLabel)
     }
 
+    /**
+     * Rate-limits attempts by client IP and creates a discoverable passkey assertion challenge requiring user
+     * verification.
+     */
     fun startLogin(clientIp: String): PasskeyStart {
         val key = "passkey-start-ip:${clientIp.ifBlank { "unknown" }}"
         authService.rejectLocked(key)
@@ -149,6 +175,10 @@ class PasskeyService(
         return PasskeyStart(repository.storeChallenge(null, "login", request.toJson()), mapper.readTree(request.toCredentialsGetJson()))
     }
 
+    /**
+     * Creates a user-bound assertion challenge for the locked session owner and counts the attempt against that
+     * owner.
+     */
     @Transactional
     fun startStepUp(authorization: String?): PasskeyStart {
         val user = authService.requireLockedSession(authorization)
@@ -159,6 +189,7 @@ class PasskeyService(
         return PasskeyStart(repository.storeChallenge(user.id, "login", request.toJson()), mapper.readTree(request.toCredentialsGetJson()))
     }
 
+    /** Verifies the owner-bound assertion and records fresh MFA on the calling session. */
     @Transactional(noRollbackFor = [UnauthorizedException::class, com.constitutionatlas.identity.TooManyRequestsException::class])
     fun finishStepUp(authorization: String?, challengeId: UUID, credential: JsonNode, clientIp: String, userAgent: String?) {
         val user = authService.requireLockedSession(authorization)
@@ -167,12 +198,17 @@ class PasskeyService(
         audit.recordMfaChange(user.id, user.email, clientIp, userAgent, mapOf("kind" to "passkey_step_up"))
     }
 
+    /** Verifies a login assertion and issues an MFA-verified session for the credential owner. */
     @Transactional(noRollbackFor = [UnauthorizedException::class, com.constitutionatlas.identity.TooManyRequestsException::class])
     fun finishLogin(challengeId: UUID, credential: JsonNode, clientIp: String, userAgent: String?): LoginResponse {
         val user = verifiedAssertion(challengeId, credential, clientIp, null)
         return authService.issuePasskeySession(user, clientIp, userAgent)
     }
 
+    /**
+     * Consumes the challenge for the expected flow, verifies the assertion through the relying party and updates
+     * the credential's signature counter.
+     */
     private fun verifiedAssertion(challengeId: UUID, credential: JsonNode, clientIp: String, expectedUser: UUID?): StoredUser {
         val key = "passkey-ip:${clientIp.ifBlank { "unknown" }}"
         authService.rejectLocked(key)
@@ -206,6 +242,10 @@ class PasskeyService(
         return user
     }
 
+    /**
+     * Deletes an owned passkey after reauthentication. An account that requires MFA must retain another
+     * available second factor.
+     */
     @Transactional(noRollbackFor = [UnauthorizedException::class, com.constitutionatlas.identity.TooManyRequestsException::class])
     fun revoke(authorization: String?, credentialId: String, password: String) {
         val user = authService.requireLockedSession(authorization)

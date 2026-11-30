@@ -20,15 +20,18 @@ class JurisdictionController(
     private val writes: CatalogWriteService,
     private val access: WriteAccess,
 ) {
+    /** Lists root jurisdictions, or the direct children of the supplied parent. */
     @GetMapping("/jurisdictions")
     fun list(@RequestParam(required = false) parentId: UUID?): List<JurisdictionSummary> = jurisdictions.list(parentId)
 
+    /** Returns jurisdiction details with constitution visibility determined by the caller's access. */
     @GetMapping("/jurisdictions/{id}")
     fun get(
         @PathVariable id: UUID,
         @RequestHeader(value = "Authorization", required = false) authorization: String?,
     ): JurisdictionDetail = jurisdictions.get(id, access.mayViewPrivateCatalog(authorization))
 
+    /** Creates a jurisdiction after checking catalog write access. */
     @PostMapping("/jurisdictions")
     @ResponseStatus(HttpStatus.CREATED)
     fun create(
@@ -39,6 +42,7 @@ class JurisdictionController(
         return jurisdictions.create(request)
     }
 
+    /** Creates a constitution directly under the requested jurisdiction. */
     @PostMapping("/jurisdictions/{id}/constitutions")
     @ResponseStatus(HttpStatus.CREATED)
     fun createConstitution(

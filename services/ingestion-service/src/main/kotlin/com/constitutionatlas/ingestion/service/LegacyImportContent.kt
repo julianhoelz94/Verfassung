@@ -7,6 +7,10 @@ import com.constitutionatlas.platform.OrderedNodeWrite
 
 /** The legacy endpoint treats non-leaf body values as redundant child projections. */
 internal fun legacyImportRoots(articles: List<ImportArticle>): List<OrderedNodeWrite> {
+    /**
+     * Recursively converts a legacy node, retaining body text only for leaves to avoid duplicating child
+     * projections.
+     */
     fun node(value: ImportNode): OrderedNodeWrite = OrderedNodeWrite(
         kind = value.kind,
         label = value.label,

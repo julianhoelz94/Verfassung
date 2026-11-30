@@ -43,6 +43,10 @@ class AmendmentDiffReviewService(
     private val catalog: CatalogClient,
     private val repository: AmendmentDiffReviewRepository,
 ) {
+    /**
+     * Recomputes candidates for the current draft's pinned snapshots under lock. Removed candidates lose their
+     * decisions and changed fingerprints or algorithms trigger rechecks.
+     */
     @Transactional
     fun refresh(amendmentId: UUID): AmendmentDiffReviewState {
         amendments.lockAmendment(amendmentId)
@@ -72,6 +76,10 @@ class AmendmentDiffReviewService(
         return state(revisionId, pin, items, repository.decisions(revisionId))
     }
 
+    /**
+     * Applies a link or exclusion to the expected revision and candidate fingerprint, checking linked rows and
+     * reviewer authorization.
+     */
     @Transactional
     fun decide(amendmentId: UUID, request: AmendmentDiffDecisionWrite, reviewer: Boolean): AmendmentDiffReviewState {
         val current = refresh(amendmentId)
@@ -90,6 +98,10 @@ class AmendmentDiffReviewService(
         return state(current.revisionId, AmendmentDiffPin(current.sourceVersionId, current.targetVersionId, current.algorithmVersion), current.candidates, repository.decisions(current.revisionId))
     }
 
+    /**
+     * Refreshes the review and blocks publication for stale snapshot tips, unresolved candidates or missing
+     * reviewer acknowledgments.
+     */
     @Transactional
     fun requireComplete(amendmentId: UUID) {
         val current = refresh(amendmentId)
@@ -111,6 +123,9 @@ class AmendmentDiffReviewService(
         }
     }
 
+    /**
+     * Returns the editable revision. For a published amendment, decisions can change once a newer draft exists.
+     */
     private fun tip(amendmentId: UUID): Pair<UUID, AmendmentDto> {
         val revisionId = amendments.findTipRevisionId(amendmentId) ?: throw NotFoundException("amendment not found")
         val dto = amendments.getAmendmentDtoForRevision(amendmentId, revisionId, includeStaff = true) ?: throw NotFoundException("amendment not found")
@@ -118,6 +133,7 @@ class AmendmentDiffReviewService(
         return revisionId to dto
     }
 
+    /** Requires the selected change rows to cover every source and target logical unit in the candidate. */
     private fun validateRows(item: DiffItem, rows: List<com.constitutionatlas.amendment.api.AmendmentChangeDto>) {
         val before = item.beforeRefs.map { it.logicalId }.toSet()
         val after = item.afterRefs.map { it.logicalId }.toSet()
@@ -126,8 +142,14 @@ class AmendmentDiffReviewService(
         require(selectedBefore.containsAll(before) && selectedAfter.containsAll(after)) { "Linked rows must select the candidate's exact source and target units" }
     }
 
+    /** Builds the review response with totals per level and the one-based position of the first unresolved candidate. */
     private fun state(revisionId: UUID, pin: AmendmentDiffPin, items: List<DiffItem>, decisions: List<AmendmentDiffDecision>): AmendmentDiffReviewState {
         val byKey = decisions.associateBy { it.key }
+
+        /**
+         * Determines whether a candidate's decision satisfies the link, exclusion and ambiguity acknowledgment
+         * requirements.
+         */
         fun resolved(item: DiffItem): Boolean {
             val decision = byKey[item.key] ?: return false
             return (decision.status == "linked" && (!item.ambiguous || (decision.reviewerAcknowledged && decision.linkedChangeIds.size > 1))) ||

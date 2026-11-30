@@ -26,6 +26,7 @@ class DocumentService(
     private val targetClient: LinkTargetClient,
     private val files: DocumentFileRepository,
 ) {
+    /** Authenticates an editor or administrator for library writes. */
     fun requireWriter(authorization: String?): Actor {
         val actor = identityClient.authenticate(authorization)
         if (actor.roles.none { it in setOf("editor", "admin") }) {
@@ -42,6 +43,7 @@ class DocumentService(
         return actor
     }
 
+    /** Authenticates an editorial role before exposing private documents or history. */
     fun requireReader(authorization: String?): Actor {
         val actor = identityClient.authenticate(authorization)
         if (actor.roles.none { it in setOf("editor", "reviewer", "publisher", "admin") }) {
@@ -50,9 +52,14 @@ class DocumentService(
         return actor
     }
 
+    /** Resolves the requested or current revision, reporting a missing document when it cannot be found. */
     fun get(id: UUID, revision: Int? = null): DocumentDto =
         repository.get(id, revision) ?: throw NotFoundException("Document not found")
 
+    /**
+     * Authenticated readers receive the requested or current revision. Anonymous access requires a public
+     * link to that revision and omits private library metadata. Unlinked revisions appear missing.
+     */
     fun getVisible(id: UUID, revision: Int?, authorization: String?): DocumentDto {
         val document = get(id, revision)
         if (authorization != null) {
@@ -63,6 +70,7 @@ class DocumentService(
         return if (authorization == null) publicDocument(document) else document
     }
 
+    /** Removes private library metadata and internal BibTeX fields from a public revision. */
     private fun publicDocument(document: DocumentDto): DocumentDto {
         val revision = document.revision
         val bibliography = revision.bibliography.copy(
@@ -73,6 +81,7 @@ class DocumentService(
         return document.copy(citationKey = revision.citationKey, tags = emptyList(), revision = revision.copy(bibliography = bibliography))
     }
 
+    /** Checks whether a public owner exposes this exact document revision through an active link. */
     private fun publiclyLinked(documentId: UUID, revisionId: UUID): Boolean =
         repository.activeLinksForDocument(documentId).any { link ->
             if (link.targetType == "passage_citation") {
@@ -95,11 +104,13 @@ class DocumentService(
             }
         }
 
+    /** Validates the link target type before checking its visibility with the owning service. */
     fun targetIsPublic(targetType: String, targetId: UUID, scopeRevisionId: UUID?): Boolean {
         validateTarget(targetType)
         return targetClient.isPublic(targetType, targetId, scopeRevisionId)
     }
 
+    /** Returns public projections of current links, checking exact publication pins where required. */
     fun publicLinks(targetType: String, targetId: UUID, scopeRevisionId: UUID?): List<DocumentLinkDto> =
         currentLinks(targetType, targetId, scopeRevisionId).filter { link ->
             if (targetType == "passage_citation") {
@@ -112,6 +123,10 @@ class DocumentService(
             }
         }.map { it.copy(document = publicDocument(it.document)) }
 
+    /**
+     * Creates the document and its first revision in one transaction. A missing citation key defaults to
+     * `doc-<id>`. A key owned by another document causes a conflict.
+     */
     @Transactional
     fun create(request: SaveDocumentRequest, actor: Actor): DocumentDto {
         validate(request)
@@ -126,6 +141,7 @@ class DocumentService(
         return get(id)
     }
 
+    /** Appends a metadata revision only when the active document still matches the expected revision. */
     @Transactional
     fun revise(id: UUID, request: SaveDocumentRequest, actor: Actor): DocumentDto {
         validate(request)
@@ -138,6 +154,7 @@ class DocumentService(
         return get(id)
     }
 
+    /** Stores revised metadata and copies the source attachment manifest to the new revision. */
     private fun appendMetadataRevision(id: UUID, number: Int, request: SaveDocumentRequest, source: DocumentRevisionDto, actor: Actor): UUID {
         val key = request.citationKey?.trim() ?: source.citationKey
         if (!repository.claimKey(id, key)) throw DocumentConflictException("Citation key is already in use", "citation_key_conflict")
@@ -149,6 +166,7 @@ class DocumentService(
         return revisionId
     }
 
+    /** Replaces the primary file in a new revision after validating the upload and expected revision. */
     @Transactional
     fun upload(id: UUID, expectedRevision: Int, fileName: String, contentType: String, bytes: ByteArray, actor: Actor): DocumentDto {
         files.validate(fileName, contentType, bytes)
@@ -168,6 +186,7 @@ class DocumentService(
         return get(id)
     }
 
+    /** Archives the document and records the actor in its lifecycle history. */
     @Transactional
     fun archive(id: UUID, actor: Actor): DocumentDto {
         get(id)
@@ -176,6 +195,10 @@ class DocumentService(
         return get(id)
     }
 
+    /**
+     * Pins an active document's exact revision to an editable target. Repeating the same revision and
+     * citation note returns the current links. A different pin or note for that document causes a conflict.
+     */
     @Transactional
     fun attach(targetType: String, targetId: UUID, request: LinkRequest, actor: Actor, authorization: String?): List<DocumentLinkDto> {
         requireEditableTarget(targetType, targetId, request.scopeRevisionId, authorization)
@@ -193,6 +216,7 @@ class DocumentService(
         return currentLinks(targetType, targetId, request.scopeRevisionId, authorization)
     }
 
+    /** Records removal of the target's document link and returns the remaining links in scope. */
     @Transactional
     fun detach(targetType: String, targetId: UUID, scopeRevisionId: UUID?, documentId: UUID, actor: Actor, authorization: String?): List<DocumentLinkDto> {
         requireEditableTarget(targetType, targetId, scopeRevisionId, authorization)
@@ -248,6 +272,7 @@ class DocumentService(
             }
     }
 
+    /** Checks document metadata, bibliography fields and creator limits before creating a revision. */
     private fun validate(request: SaveDocumentRequest) {
         require(request.title.isNotBlank() && request.title.length <= 500) { "Title must be 1 to 500 characters" }
         require((request.description?.length ?: 0) <= 10000 && (request.sourceUrl?.length ?: 0) <= 2048) { "Document metadata is too long" }
@@ -265,10 +290,13 @@ class DocumentService(
         }
     }
 
+    /** Tests whether a citation key satisfies the library's ASCII identifier and length constraints. */
     fun validKey(key: String): Boolean = key.matches(Regex("[A-Za-z][A-Za-z0-9_:-]{0,127}"))
 
+    /** Resolves a citation key or retained alias to the owning document's current revision. */
     fun keyDocument(key: String): DocumentDto? = repository.keyOwner(key)?.let { get(it) }
 
+    /** Checks the target type, owning record and revision scope before allowing a link change. */
     fun requireEditableTarget(targetType: String, targetId: UUID, scopeRevisionId: UUID?, authorization: String?) {
         validateTarget(targetType)
         require(targetType != "passage_citation") { "Passage citations are synchronized from Content only" }
@@ -281,10 +309,12 @@ class DocumentService(
         targetClient.requireTarget(targetType, targetId, authorization)
     }
 
+    /** Rejects link target types outside the document service's supported set. */
     private fun validateTarget(targetType: String) {
         require(targetType in setOf("constitution", "version", "amendment", "passage_citation") || targetType in wikiLinkTypes || targetType in ingestionLinkTypes || targetType in materialLinkTypes) { "Unsupported link target" }
     }
 
+    /** Checks target-specific revision and publication rules before recording a scoped link. */
     private fun validateScope(targetType: String, targetId: UUID, scopeRevisionId: UUID?, authorization: String?) {
         if (targetType in materialLinkTypes) {
             require(targetClient.isPublic(targetType, targetId, scopeRevisionId)) { "Published record material target not found" }

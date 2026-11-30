@@ -24,6 +24,7 @@ class SearchRepository(private val jdbcTemplate: JdbcTemplate) {
         jdbcTemplate.execute("LOCK TABLE search_documents IN SHARE ROW EXCLUSIVE MODE")
     }
 
+    /** Replaces all search documents and advances the synchronization generation in the same transaction. */
     @Transactional
     fun replaceAll(documents: List<IndexableArticle>) {
         jdbcTemplate.update("DELETE FROM search_documents")
@@ -66,6 +67,10 @@ class SearchRepository(private val jdbcTemplate: JdbcTemplate) {
         )
     }
 
+    /**
+     * Returns ranked, filtered hits and their total from one index generation. Blank queries return an empty
+     * page.
+     */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun search(query: SearchQuery): SearchPage {
         val generation = jdbcTemplate.queryForObject("SELECT COALESCE(MAX(generation), 0) FROM index_sync_state WHERE source = 'content'", Long::class.java) ?: 0L
@@ -146,6 +151,7 @@ class SearchRepository(private val jdbcTemplate: JdbcTemplate) {
         return SearchPage(hits = hits, total = total, limit = query.limit, offset = query.offset, indexGeneration = generation)
     }
 
+    /** Aggregates country, version, effective-date, and jurisdiction counts from the current search documents. */
     fun facets(): SearchFacets {
         val countries =
             jdbcTemplate.query(

@@ -18,6 +18,7 @@ class RestSearchIndexClient(
     // running while the outbox submits another copy on its next attempt.
     private val client: RestClient = timedRestClientBuilder(searchUrl, Duration.ofSeconds(60)).build()
 
+    /** Requests a Search index rebuild after publication, propagating delivery failure for retry. */
     override fun reindex() {
         try {
             val request = client.post().uri("/reindex")
@@ -35,6 +36,7 @@ class RestSearchIndexClient(
 
 @Configuration
 class SearchIndexClientConfig {
+    /** Configures the reindex client with Search's URL and optional bearer credential. */
     @Bean
     @ConditionalOnMissingBean(SearchIndexClient::class)
     fun searchIndexClient(

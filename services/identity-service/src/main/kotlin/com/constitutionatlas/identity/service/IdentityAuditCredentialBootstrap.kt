@@ -18,6 +18,7 @@ class IdentityAuditCredentialBootstrap(
     private val setup: SetupRepository,
     @Value("\${audit.api.bearer:}") private val token: String,
 ) : ApplicationRunner {
+    /** Provisions the identity service's deployment-managed credential with audit append access. */
     @Transactional
     override fun run(args: ApplicationArguments) {
         provisionManagedCredentials(users, setup, listOf(ManagedServiceCredential("managed-identity-audit", token, listOf("audit:append"))))

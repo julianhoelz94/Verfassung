@@ -20,6 +20,10 @@ class RestIndexSource(
     private val catalog: RestClient = timedRestClient(catalogUrl)
     private val content: RestClient = timedRestClient(contentUrl)
 
+    /**
+     * Traverses Catalog jurisdictions and their published versions, rejecting changed version ownership before
+     * loading indexable content.
+     */
     override fun loadPublishedArticles(): List<IndexableArticle> {
         val roots = catalog.get().uri("/jurisdictions").retrieve()
             .body(object : ParameterizedTypeReference<List<JurisdictionWire>>() {}).orEmpty()
@@ -45,6 +49,10 @@ class RestIndexSource(
         return out
     }
 
+    /**
+     * Pages through a published version's units and flattens ordered content while retaining its jurisdiction
+     * and version metadata.
+     */
     private fun loadArticles(
         countryCode: String,
         countryName: String,
@@ -127,6 +135,7 @@ class RestIndexSource(
 
 @Configuration
 class IndexSourceConfig {
+    /** Provides the HTTP Catalog/Content index source when no alternative IndexSource bean exists. */
     @Bean
     @ConditionalOnMissingBean(IndexSource::class)
     fun indexSource(

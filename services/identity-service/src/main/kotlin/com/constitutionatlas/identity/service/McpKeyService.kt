@@ -25,11 +25,16 @@ class McpKeyService(
 ) {
     private val random = SecureRandom()
 
+    /** Returns the signed-in owner's personal MCP key metadata. */
     fun list(authorization: String?): List<McpKeyDto> {
         val owner = auth.requireSession(authorization)
         return keys.list(owner.id).map { it.dto() }
     }
 
+    /**
+     * Creates a uniquely named scoped key for the locked account. Checks import privileges when requested,
+     * stores the hash and returns the plaintext once.
+     */
     @Transactional
     fun create(authorization: String?, request: CreateMcpKeyRequest, ip: String, agent: String?): McpKeyCreatedDto {
         val owner = auth.requireLockedSession(authorization)
@@ -46,6 +51,7 @@ class McpKeyService(
         return McpKeyCreatedDto(key.dto(), plaintext)
     }
 
+    /** Replaces an owned key's secret and expiry after rechecking its scopes, returning the new plaintext. */
     @Transactional
     fun rotate(authorization: String?, id: UUID, ip: String, agent: String?): McpKeyCreatedDto {
         val owner = auth.requireLockedSession(authorization)
@@ -60,6 +66,7 @@ class McpKeyService(
         return McpKeyCreatedDto((keys.findOwned(owner.id, id) ?: error("Key missing after rotation")).dto(), plaintext)
     }
 
+    /** Revokes the owner's active key and records the action in the audit trail. */
     @Transactional
     fun revoke(authorization: String?, id: UUID, ip: String, agent: String?) {
         val owner = auth.requireLockedSession(authorization)
@@ -67,6 +74,7 @@ class McpKeyService(
         audit.record("mcp_key_revoked", owner.id, owner.id, owner.email, ip, agent, mapOf("keyId" to id))
     }
 
+    /** Requires an editor or administrator with fresh step-up when the key requests ingestion access. */
     private fun authorizeImport(ownerId: UUID, scopes: List<String>, authorization: String?) {
         if ("ingestion:import" !in scopes) return
         if (users.rolesForUser(ownerId).none { it == "editor" || it == "admin" }) {
@@ -75,6 +83,7 @@ class McpKeyService(
         auth.requireFreshStepUp(authorization)
     }
 
+    /** Requires MCP read access and permits ingestion import as the only additional scope. */
     private fun parseScopes(raw: List<String>): List<String> {
         val scopes = raw.map { it.trim() }.distinct()
         if ("mcp:read" !in scopes || scopes.any { it !in setOf("mcp:read", "ingestion:import") }) {
@@ -83,5 +92,6 @@ class McpKeyService(
         return scopes
     }
 
+    /** Builds the management view from the key's name, scopes, usage and lifetime. */
     private fun StoredMcpKey.dto() = McpKeyDto(id, name, scopes, createdAt, expiresAt, lastUsedAt, revokedAt)
 }

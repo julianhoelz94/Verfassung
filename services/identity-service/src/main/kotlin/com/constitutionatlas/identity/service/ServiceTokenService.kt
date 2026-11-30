@@ -23,11 +23,16 @@ class ServiceTokenService(
     private val authService: AuthService,
     private val random: SecureRandom = SecureRandom(),
 ) {
+    /** Returns service-token metadata to an administrator. */
     fun list(authorization: String?): List<ServiceTokenDto> {
         requireAdmin(authorization)
         return identityRepository.listServiceTokens().map { it.toDto() }
     }
 
+    /**
+     * Issues a uniquely named service credential after fresh administrator authentication. Stores its hash with
+     * validated scopes and expiry and returns the secret once.
+     */
     @Transactional
     fun create(authorization: String?, request: CreateServiceTokenRequest): ServiceTokenCreatedDto {
         authService.requireLockedSession(authorization)
@@ -57,6 +62,7 @@ class ServiceTokenService(
         )
     }
 
+    /** Replaces an unrevoked service token's secret and expiry after administrator step-up. */
     @Transactional
     fun rotate(authorization: String?, tokenId: UUID, request: RotateServiceTokenRequest?): ServiceTokenCreatedDto {
         authService.requireLockedSession(authorization)
@@ -86,6 +92,7 @@ class ServiceTokenService(
         )
     }
 
+    /** Revokes a service token after locking and reauthenticating the administrator's session. */
     @Transactional
     fun revoke(authorization: String?, tokenId: UUID) {
         authService.requireLockedSession(authorization)
@@ -96,6 +103,7 @@ class ServiceTokenService(
         }
     }
 
+    /** Requires an active administrator session for service-token management. */
     private fun requireAdmin(authorization: String?): StoredUser = authService.requireAdminSession(authorization)
 
     companion object {
@@ -114,6 +122,10 @@ class ServiceTokenService(
                 "ingestion:publish",
             )
 
+        /**
+         * Trims and deduplicates the requested scopes, rejecting empty lists and values outside the supported
+         * set.
+         */
         fun parseScopes(raw: List<String>): List<String> {
             val scopes = raw.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             if (scopes.isEmpty() || scopes.any { it !in ALLOWED_SCOPES }) {
@@ -125,6 +137,7 @@ class ServiceTokenService(
         const val DEFAULT_TTL_DAYS: Long = 90
         const val MAX_TTL_DAYS: Long = 365
 
+        /** Defaults a token to 90 days and accepts explicit expiry only in the future and within 365 days. */
         fun resolveExpiry(requested: OffsetDateTime?): OffsetDateTime {
             val now = OffsetDateTime.now(ZoneOffset.UTC)
             val max = now.plusDays(MAX_TTL_DAYS)

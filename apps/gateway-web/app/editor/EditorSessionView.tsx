@@ -9,7 +9,6 @@ import {
   Alert,
   Badge,
   Button,
-  WorkflowSteps,
 } from '../components/ui';
 import { ArticleEditor } from './ArticleEditor';
 import { EditorDraftState, SubmitReviewButton } from './EditorDraftState';
@@ -25,7 +24,7 @@ import {
   indexDraftFootnotes,
   indexDraftFootnoteReferences,
 } from '../../lib/draft-footnotes';
-import { EditorWorkspace } from './EditorWorkspace';
+import { EditorNavigationProvider, EditorNavigationToggle, EditorWorkspace } from './EditorWorkspace';
 import { changeExcerpt } from '../../lib/editor-change-context';
 import { ConstitutionDetailsWorkspace } from './ConstitutionDetailsWorkspace';
 import { ConstitutionWikiPanel } from './wiki/WikiWorkspace';
@@ -35,7 +34,7 @@ import { EditorDeskFrame } from './EditorDeskFrame';
 type Structured = NonNullable<EditorSessionState['structured']>;
 /** Renders command-result messages in their original order and with fixed localized copy. */
 function EditorPageAlerts({ state }: { state: EditorSessionState }) {
-  const { searchParams, errorMessage, publishedHref } = state;
+  const { searchParams, errorMessage } = state;
   return (
     <>
       {errorMessage ? <Alert tone="error">{errorMessage}</Alert> : null}
@@ -57,30 +56,6 @@ function EditorPageAlerts({ state }: { state: EditorSessionState }) {
       {searchParams.approved ? (
         <Alert tone="success">
           <T value={ui.editor.page.reviewApprovedAPublisherCanNowPublish} />
-        </Alert>
-      ) : null}
-      {searchParams.published ? (
-        <Alert tone="success">
-          {searchParams.newVersionLabel ? (
-            <>
-              <T value={ui.editorDynamic.publishedAsVersion} />{' '}
-              {searchParams.newVersionLabel}
-              {searchParams.amendmentTitle
-                ? ` · ${searchParams.amendmentTitle}`
-                : ''}
-              .
-            </>
-          ) : (
-            <T value={ui.editorDynamic.publishedNewVersion} />
-          )}
-          {publishedHref ? (
-            <>
-              {' '}
-              <a href={publishedHref}>
-                <T value={workflowUi.publishedVersion} />
-              </a>
-            </>
-          ) : null}
         </Alert>
       ) : null}
       {searchParams.amendmentPending ? (
@@ -212,16 +187,22 @@ function EditorSessionSidebar({ state }: { state: EditorSessionState }) {
     publicHref,
   } = state;
   return (
-    <section
+    <Stack as="section"
       className={['panel panel-side', surfaceStyles.panel].join(' ')}
       aria-label={message(locale, ui.accessibility.session)}
     >
       <p className="panel-title">
         <T value={ui.editor.page.session} />
       </p>
-      <WorkflowSteps status={session.status} />
+      {session.status === 'published' && preview.newVersionLabel ? (
+        <p>
+          <T value={ui.editorDynamic.publishedAsVersion} />{' '}
+          <span className={shellStyles.versionLabel}>{preview.newVersionLabel}</span>
+          {session.hopKind === 'legal' && preview.changeRecord?.title ? ` · ${preview.changeRecord.title}` : ''}.
+        </p>
+      ) : null}
       {publicHref ? (
-        <a className="btn btn-ghost" href={publicHref}>
+        <a className="btn btn-primary" href={publicHref}>
           <T
             value={
               publishedHref
@@ -232,16 +213,6 @@ function EditorSessionSidebar({ state }: { state: EditorSessionState }) {
         </a>
       ) : null}
       <dl className="provenance provenance-list">
-        <div>
-          <dt>
-            <T value={ui.editor.page.status} />
-          </dt>
-          <dd>
-            <Badge tone="changed">
-              {<T value={statusMessage(session.status)} />}
-            </Badge>
-          </dd>
-        </div>
         <div>
           <dt>
             <T value={ui.editor.page.openedBy} />
@@ -290,7 +261,7 @@ function EditorSessionSidebar({ state }: { state: EditorSessionState }) {
         ) : null}
       </dl>
       <EditorPublishControls state={state} />
-    </section>
+    </Stack>
   );
 }
 /** Chooses structured editing, legacy editing or the shared read-only renderer from the loaded selection. */
@@ -338,14 +309,14 @@ function editorDocumentBody(state: EditorSessionState) {
         }
         documentsPanel={
           <DocumentLinks targetType="constitution" targetId={selectedConstitution.id}
-            returnTo={editorReturnTo} canEdit={canEdit || canPublish} />
+            returnTo={editorReturnTo} canEdit={state.canEditDocuments} />
         }
         detailsPanel={
           <ConstitutionDetailsWorkspace
             constitutionId={selectedConstitution.id}
             versionId={versionId}
             sourceDocuments={<DocumentLinks targetType="version" targetId={versionId}
-              returnTo={editorReturnTo} canEdit={canEdit}
+              returnTo={editorReturnTo} canEdit={state.canEditDocuments}
               heading={message(state.locale, { en: 'Sources for this text version', de: 'Quellen dieser Textversion' })} />}
             code={selectedCountry?.isoCode}
             canEdit={canEdit}
@@ -392,8 +363,6 @@ function editorDocumentBody(state: EditorSessionState) {
         }}
         headingLevel="h3"
         outline={settings?.outline ?? selectedConstitution?.contentOutline}
-        canEditTitles
-        returnTo={editorReturnTo}
       />
     );
   }
@@ -444,6 +413,7 @@ function EditorSectionTitles({ state }: { state: EditorSessionState }) {
 /** Retains review requirements and role-specific next commands on the current session. */
 function EditorSessionActions({ state }: { state: EditorSessionState }) {
   const { session, canEdit, canReview, submissionRequirements } = state;
+  if (!(canEdit && session.status === 'open') && !(canReview && session.status === 'reviewing')) return null;
   return (
     <div className="action-bar">
       {canEdit && session.status === 'open' ? (
@@ -492,7 +462,7 @@ function EditorDocumentSection({ state }: { state: EditorSessionState }) {
       <EditorSectionTitles state={state} />
       {!structured && state.selectedConstitution ? (
         <DocumentLinks targetType="constitution" targetId={state.selectedConstitution.id}
-          returnTo={state.editorReturnTo} canEdit={state.canEdit || state.canPublish} />
+          returnTo={state.editorReturnTo} canEdit={state.canEditDocuments} hideWhenEmpty />
       ) : null}
       <EditorSessionActions state={state} />
     </section>
@@ -563,12 +533,14 @@ export function EditorSessionView({ state }: { state: EditorSessionState }) {
     selectedRoot,
     title,
   } = state;
+  const sourceLabel = state.sourceVersion?.versionLabel ?? state.selectedVersion?.versionLabel;
   return (
-    <EditorDraftState><EditorDeskFrame
+    <EditorDraftState><EditorNavigationProvider><EditorDeskFrame
       userId={state.user.id} roles={state.user.roles} workKey={`session:${session.id}`} compact
       returnTo={searchParams.inbox} title={title || <T value={ui.nav.editor} />}
       eyebrow={message(locale, session.hopKind === 'legal' ? ui.remainingStatus.nextLegalChange : ui.remainingStatus.transcriptionCorrection)}
-      meta={<><Badge tone={session.status === 'open' ? 'accent' : session.status === 'approved' ? 'info' : session.status === 'published' ? 'neutral' : 'changed'}><T value={statusMessage(session.status)} /></Badge>{state.selectedVersion?.versionLabel}</>}
+      meta={<><Badge tone={session.status === 'open' ? 'accent' : session.status === 'approved' ? 'info' : session.status === 'published' ? 'neutral' : 'changed'}><T value={statusMessage(session.status)} /></Badge>{sourceLabel ? <span><T value={ui.countries.code.versions.versionid.editorentry.sourceVersion} /> {sourceLabel}</span> : null}</>}
+      menuAction={searchParams.sessionId && articles.length > 0 && !(structured && selectedRoot) ? <EditorNavigationToggle /> : null}
       context={<EditorSessionSidebar state={state} />}
     >
       <EditorPageAlerts state={state} />
@@ -583,7 +555,6 @@ export function EditorSessionView({ state }: { state: EditorSessionState }) {
       ) : null}
       {searchParams.sessionId && articles.length > 0 ? (
           <EditorWorkspace
-            inlineControls={Boolean(structured && selectedRoot)}
             navigation={<EditorNavigation state={state} />}
           >
             <EditorDocumentSection state={state} />
@@ -593,6 +564,6 @@ export function EditorSessionView({ state }: { state: EditorSessionState }) {
           <T value={ui.editor.page.thisSessionCouldNotBeLoadedOr} />
         </Alert>
       )}
-    </EditorDeskFrame></EditorDraftState>
+    </EditorDeskFrame></EditorNavigationProvider></EditorDraftState>
   );
 }

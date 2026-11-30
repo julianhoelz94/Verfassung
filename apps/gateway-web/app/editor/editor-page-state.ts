@@ -17,6 +17,7 @@ import {
   getStructuredDraft,
   type DraftPreview,
 } from '../../lib/editor-api';
+import { versionReaderHref } from '../../lib/reader-links';
 import { decisionReadyForReview } from '../../lib/diff-review';
 import { requireSessionBearer, type SessionUser } from '../../lib/session';
 import { draftDifferences, findUnitRoot, nodes } from '../../lib/structured-editor';
@@ -355,17 +356,11 @@ export async function loadEditorSession(
       ? `/editor?versionId=${encodeURIComponent(versionId)}&sessionId=${encodeURIComponent(searchParams.sessionId)}${searchParams.scope ? `&scope=${encodeURIComponent(searchParams.scope)}` : ''}`
       : '/editor';
   const errorMessage = editorErrorMessage(searchParams.error, locale);
-  const publishedHref =
-    selectedCountry && preview.newVersionId
-      ? `/countries/${selectedCountry.isoCode}/versions/${encodeURIComponent(preview.newVersionId)}`
-      : undefined;
-  const title =
-    `${selectedConstitution?.title ?? message(locale, ui.remainingStatus.constitution)} · ${selectedVersion?.versionLabel ?? ''}`.trim();
-  const publicHref =
-    publishedHref ??
-    (selectedCountry && versionId
-      ? `/countries/${selectedCountry.isoCode}/versions/${encodeURIComponent(versionId)}`
-      : undefined);
+  const owner = catalog.sourceVersion?.countryCode || catalog.sourceVersion?.jurisdictionId
+    ? catalog.sourceVersion : { code: selectedCountry?.isoCode };
+  const publishedHref = preview.newVersionId ? versionReaderHref(owner, preview.newVersionId) : undefined;
+  const title = selectedConstitution?.title ?? message(locale, ui.remainingStatus.constitution);
+  const publicHref = publishedHref ?? versionReaderHref(owner, versionId);
   const canSave = Boolean(
     canEdit &&
       session.status === 'open' &&
@@ -397,6 +392,7 @@ export async function loadEditorSession(
     title,
     publicHref,
     canSave,
+    canEditDocuments: canEdit && session.status === 'open' && session.actorId === user.id,
     submissionRequirements: reviewRequirements(
       preview,
       content.structured,

@@ -1621,8 +1621,15 @@ button.article-toggle:disabled::after {
 }
 
 @media (min-width: 1024px) {
+  .topbar-inner {
+    grid-template-columns: max-content minmax(0, 1fr) auto;
+  }
+
   .nav-primary {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 100%;
     gap: var(--space-1);
     justify-self: center;
   }
@@ -1652,6 +1659,14 @@ button.article-toggle:disabled::after {
     display: none;
   }
 
+}
+
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .nav-primary a {
+    padding-inline: var(--space-2);
+    font-size: var(--text-sm);
+  }
+  .search-inline input[type='search'] { width: 11rem; }
 }
 
 .diff-review {

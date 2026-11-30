@@ -24,15 +24,22 @@ describe('embedded library loading', () => {
     for (const role of ['reviewer', 'publisher', 'editor', 'admin']) {
       vi.mocked(currentUser).mockResolvedValue({ id: role, email: `${role}@example.test`, roles: [role] });
       const element = await DocumentLinks(props);
-      const manager = element.props.children.find((child: { type?: unknown }) => child?.type === DocumentManager);
+      const manager = element!.props.children.find((child: { type?: unknown }) => child?.type === DocumentManager);
       expect(manager.props).toMatchObject({ targetType, targetId: 'owner', canEdit: ['editor', 'admin'].includes(role), canCreate: ['editor', 'admin'].includes(role) });
       expect(listDocumentLinks).toHaveBeenLastCalledWith(targetType, 'owner', undefined, 'Bearer session');
     }
   });
+  it('omits empty read-only evidence while keeping service failures visible', async () => {
+    const props = { targetType: 'constitution' as const, targetId: 'owner', returnTo: '/editor', canEdit: false, hideWhenEmpty: true };
+    expect(await DocumentLinks(props)).toBeNull();
+    expect(listLibraryDocuments).not.toHaveBeenCalled();
+    vi.mocked(listDocumentLinks).mockRejectedValueOnce(new Error('offline'));
+    expect(await DocumentLinks(props)).not.toBeNull();
+  });
   it('lets publishers select existing event sources while keeping uploads restricted', async () => {
     vi.mocked(currentUser).mockResolvedValue({ id: 'publisher', email: 'publisher@example.test', roles: ['publisher'] });
     const element = await DocumentLinks({ targetType: 'lifecycle_material', targetId: 'constitution', scopeRevisionId: 'event', returnTo: '/editor/lifecycle/constitution', canEdit: true });
-    const manager = element.props.children.find((child: { type?: unknown }) => child?.type === DocumentManager);
+    const manager = element!.props.children.find((child: { type?: unknown }) => child?.type === DocumentManager);
     expect(manager.props).toMatchObject({ canEdit: true, canCreate: false, targetType: 'lifecycle_material', scopeRevisionId: 'event' });
     expect(listLibraryDocuments).toHaveBeenCalled();
   });
@@ -40,7 +47,7 @@ describe('embedded library loading', () => {
   it('loads published record materials without a session or private library requests', async () => {
     vi.mocked(currentUser).mockResolvedValue(null);
     const element = await DocumentLinks({ targetType: 'change_material', targetId: 'amendment', scopeRevisionId: 'change', returnTo: '/', canEdit: false });
-    const manager = element.props.children.find((child: { type?: unknown }) => child?.type === DocumentManager);
+    const manager = element!.props.children.find((child: { type?: unknown }) => child?.type === DocumentManager);
     expect(manager.props).toMatchObject({ canEdit: false, canCreate: false });
     expect(listDocumentLinks).toHaveBeenCalledWith('change_material', 'amendment', 'change', undefined);
     expect(listLibraryDocuments).not.toHaveBeenCalled(); expect(listDocumentLinkEvents).not.toHaveBeenCalled();
@@ -48,7 +55,7 @@ describe('embedded library loading', () => {
   it('loads one bounded library page without eagerly loading any revision histories', async () => {
     const element = await DocumentLinks({ targetType: 'amendment', targetId: 'law', scopeRevisionId: 'draft', returnTo: '/editor', canEdit: true });
     expect(listLibraryDocuments).toHaveBeenCalledWith({ status: 'active', offset: 0, limit: 30, sort: 'title' }, 'Bearer session');
-    const manager = element.props.children.find((child: { type?: unknown }) => child?.type === DocumentManager);
+    const manager = element!.props.children.find((child: { type?: unknown }) => child?.type === DocumentManager);
     expect(manager.props).toMatchObject({ revisions: {}, remoteSearch: true, documentTotal: 100, canEdit: true });
   });
 
@@ -56,7 +63,7 @@ describe('embedded library loading', () => {
     vi.mocked(currentUser).mockResolvedValue({ id: 'publisher', email: 'publisher@example.test', roles: ['publisher'] });
     const element = await DocumentLinks({ targetType: 'amendment', targetId: 'law', scopeRevisionId: 'draft', returnTo: '/editor', canEdit: true });
     expect(listLibraryDocuments).not.toHaveBeenCalled();
-    const manager = element.props.children.find((child: { type?: unknown }) => child?.type === DocumentManager);
+    const manager = element!.props.children.find((child: { type?: unknown }) => child?.type === DocumentManager);
     expect(manager.props.canEdit).toBe(false);
     expect(listDocumentLinks).toHaveBeenCalledWith('amendment', 'law', 'draft', 'Bearer session');
   });

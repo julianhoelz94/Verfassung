@@ -11,6 +11,7 @@ import styles from './DocumentAttachmentTemplate.module.css';
 
 export type DocumentAttachmentTemplateProps = {
   heading?: string;
+  description?: string;
   uploadAccept?: string;
   uploadFileRequired?: boolean;
   headingLevel?: 'h2' | 'h3' | 'h4';
@@ -39,7 +40,7 @@ export type DocumentAttachmentTemplateProps = {
 };
 
 /** Shared editor presentation; route adapters retain authorization and target ownership. */
-export function DocumentAttachmentTemplate({ heading, uploadAccept, uploadFileRequired, headingLevel: Heading = 'h2', links, documents, revisions, canEdit, canCreate = canEdit, folders = [], pending, error, notice, documentTotal, documentOffset = 0, searchPending, revisionPending, onSearch, onBrowse, onSelect, onInspect, onCreate, onAttach, onDetach, contextFields, renderAttachmentContext }: DocumentAttachmentTemplateProps) {
+export function DocumentAttachmentTemplate({ heading, description, uploadAccept, uploadFileRequired, headingLevel: Heading = 'h2', links, documents, revisions, canEdit, canCreate = canEdit, folders = [], pending, error, notice, documentTotal, documentOffset = 0, searchPending, revisionPending, onSearch, onBrowse, onSelect, onInspect, onCreate, onAttach, onDetach, contextFields, renderAttachmentContext }: DocumentAttachmentTemplateProps) {
   const t = useTranslation(), copy = (en: string, de: string) => t({ en, de });
   const id = useId();
   const [opened,setOpened]=useState({new:false,existing:false});
@@ -60,6 +61,7 @@ export function DocumentAttachmentTemplate({ heading, uploadAccept, uploadFileRe
   }
   return <Stack as="section" gap="field" aria-labelledby={`${id}-title`} className={styles.manager}>
     <Heading id={`${id}-title`}>{heading ?? copy('Documents', 'Dokumente')}</Heading>
+    {description ? <p className="muted">{description}</p> : null}
     {error ? <Alert tone="error">{error}</Alert> : null}
     {notice ? <p role="status" className={styles.muted}>{notice}</p> : null}
     {renderLinks()}

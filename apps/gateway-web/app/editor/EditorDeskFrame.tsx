@@ -33,7 +33,7 @@ type Props = {
   userId: string; roles: string[]; title: ReactNode; children: ReactNode;
   queue?: InboxQueue; counts?: Partial<Record<InboxQueue, number | null>>;
   intro?: ReactNode; meta?: ReactNode; eyebrow?: ReactNode; context?: ReactNode;
-  compact?: boolean;
+  compact?: boolean; menuAction?: ReactNode;
   workKey?: string; returnTo?: string; currentHref?: string;
 };
 
@@ -94,7 +94,7 @@ function EditorDeskHeading({ compact, backHref, backLabel, title, eyebrow, meta,
 }
 
 /** One measured PageChrome composition for the inbox and its real focused workspaces. */
-export function EditorDeskFrame({ userId, roles, title, children, queue, counts, intro, meta, eyebrow, context, compact = false, workKey, returnTo, currentHref }: Props) {
+export function EditorDeskFrame({ userId, roles, title, children, queue, counts, intro, meta, eyebrow, context, menuAction, compact = false, workKey, returnTo, currentHref }: Props) {
   const t = useTranslation();
   const inboxNavigation = useInboxNavigation({ userId, roles, queue, workKey, returnTo, currentHref });
   const { backHref, activeQueue } = inboxNavigation;
@@ -102,7 +102,7 @@ export function EditorDeskFrame({ userId, roles, title, children, queue, counts,
   return <WorkCollectionFrame template={workKey ? 'workspace' : 'collection'} className={styles.page} compact={compact} data-editor-desk
     header={<EditorDeskHeading {...{ compact, backHref, backLabel, title, eyebrow, meta, intro, workKey }} />}
     breadcrumbs={workKey && !compact ? <div className={styles.breadcrumb}><a href={backHref}><ArrowLeft size={16} aria-hidden="true" />{backLabel}</a></div> : null}
-    renderMenu={toggle => <EditorQueueBar {...inboxNavigation} counts={counts} actions={toggle} />}
+    renderMenu={toggle => <EditorQueueBar {...inboxNavigation} counts={counts} actions={<>{menuAction}{toggle}</>} />}
     context={context} contextLabels={{ show: t(inboxUi.showContext), hide: t(inboxUi.hideContext), title: t(inboxUi.context) }}>
     {children}
   </WorkCollectionFrame>;

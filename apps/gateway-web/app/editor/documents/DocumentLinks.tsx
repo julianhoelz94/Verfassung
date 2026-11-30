@@ -12,6 +12,7 @@ import surfaceStyles from '../../components/surfaces.module.css';
 
 type DocumentLinksProps = {
   heading?: string;
+  hideWhenEmpty?: boolean;
   headingLevel?: 'h2' | 'h3' | 'h4';
   targetType: EditableDocumentTarget;
   targetId: string;
@@ -34,6 +35,7 @@ export async function DocumentLinks(props: DocumentLinksProps) {
   const page = documentsResult.status === 'fulfilled' ? documentsResult.value : { items: [], total: 0 };
   const documents = page.items;
   const events = eventsResult.status === 'fulfilled' ? eventsResult.value : [];
+  if (props.hideWhenEmpty && !canEdit && !unavailable && !links.length && !events.length) return null;
   const available = documents.filter(document => document.status === 'active');
   const supplementary = ['import_job', 'setup_proposal', 'migration_run'].includes(props.targetType);
   const heading = props.heading ?? (supplementary ? (locale === 'de' ? 'Ergänzende Belege' : 'Supplementary evidence') : undefined);

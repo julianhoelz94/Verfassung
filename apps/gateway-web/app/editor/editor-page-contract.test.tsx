@@ -290,7 +290,9 @@ describe('editor page session contracts', () => {
     vi.mocked(api.listCountries).mockRejectedValueOnce(
       new Error('Discovery offline'),
     );
-    expect(await render()).toContain('Constitution · 1949');
+    const html = await render();
+    expect(html).toContain('<h1>Constitution</h1>');
+    expect(html).toContain('Source version: 1949');
     vi.mocked(api.getCountry).mockRejectedValueOnce(
       new Error('Country offline'),
     );

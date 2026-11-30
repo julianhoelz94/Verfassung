@@ -64,6 +64,10 @@ data class ResolvedContentUnit(
     val pathLabels: List<String> = emptyList(),
 )
 
+/**
+ * Preserves the resolved unit's version, occurrence and text when building an amendment reference. Parent
+ * text defaults to a text-entry reference.
+ */
 fun ResolvedContentUnit.toAmendmentRef(unitKind: String = if (kind == "parent_text") "text_entry" else "node"): AmendmentUnitRefDto =
     AmendmentUnitRefDto(
         versionId = versionId,
@@ -81,10 +85,13 @@ fun ResolvedContentUnit.toAmendmentRef(unitKind: String = if (kind == "parent_te
     )
 
 interface ContentClient {
+    /** Returns the version's article trees with the text needed for amendment comparisons. */
     fun listArticles(versionId: UUID): List<ContentTreeArticle>
 
+    /** Returns the content snapshot's settings pin when the client supplies one. */
     fun settingsRevisionId(versionId: UUID): UUID? = null
 
+    /** Resolves a logical unit in a specific version when supported by the client. */
     fun resolve(versionId: UUID, logicalId: UUID): ResolvedContentUnit? = null
 }
 
@@ -93,6 +100,10 @@ class RestContentClient(
 ) : ContentClient {
     private val client: RestClient = timedRestClient(contentUrl)
 
+    /**
+     * Pages through units with their bodies. An empty page or a missing total-count header ends pagination,
+     * as does reaching the reported total.
+     */
     override fun listArticles(versionId: UUID): List<ContentTreeArticle> {
         val collected = mutableListOf<ContentTreeArticle>()
         var offset = 0
@@ -122,12 +133,17 @@ class RestContentClient(
         return collected
     }
 
+    /** Reads the settings revision ID from the content service's version snapshot. */
     override fun settingsRevisionId(versionId: UUID): UUID? = try {
         client.get().uri("/versions/{id}/content", versionId).retrieve().body(ContentSettingsPin::class.java)?.settingsRevisionId
     } catch (ex: RestClientException) {
         throw ContentUnavailableException("content settings lookup failed", ex)
     }
 
+    /**
+     * Fetches the unit from the pinned version. A missing unit yields null and other request failures
+     * signal content unavailability.
+     */
     override fun resolve(versionId: UUID, logicalId: UUID): ResolvedContentUnit? =
         try {
             client.get()
@@ -151,6 +167,7 @@ data class ContentSettingsPin(val settingsRevisionId: UUID? = null)
 
 @Configuration
 class ContentClientConfig {
+    /** Provides the HTTP content client when the application has no other ContentClient bean. */
     @Bean
     @ConditionalOnMissingBean(ContentClient::class)
     fun contentClient(@Value("\${content.api.url}") contentUrl: String): ContentClient =

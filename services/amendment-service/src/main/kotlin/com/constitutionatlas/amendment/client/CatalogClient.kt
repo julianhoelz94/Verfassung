@@ -28,6 +28,10 @@ data class CatalogVersionRef(
 )
 
 interface CatalogClient {
+    /**
+     * Returns the version reference used to resolve legal and editorial tips, or null for an unknown
+     * version.
+     */
     fun getVersion(versionId: UUID): CatalogVersionRef?
 }
 
@@ -36,6 +40,10 @@ class RestCatalogClient(
 ) : CatalogClient {
     private val client: RestClient = timedRestClient(catalogUrl)
 
+    /**
+     * Fetches a catalog version over HTTP. A missing version yields null and other request failures
+     * signal catalog unavailability.
+     */
     override fun getVersion(versionId: UUID): CatalogVersionRef? = try {
         client.get()
             .uri("/versions/{id}", versionId)
@@ -54,6 +62,7 @@ class RestCatalogClient(
 
 @Configuration
 class CatalogClientConfig {
+    /** Provides the HTTP catalog client when the application has no other CatalogClient bean. */
     @Bean
     @ConditionalOnMissingBean(CatalogClient::class)
     fun catalogClient(@Value("\${catalog.api.url}") catalogUrl: String): CatalogClient =

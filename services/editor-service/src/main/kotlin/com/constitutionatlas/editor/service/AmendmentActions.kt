@@ -12,6 +12,10 @@ import java.util.UUID
 
 @Component
 class AmendmentActions(private val amendmentClient: AmendmentClient, private val sessions: EditorRepository, private val reviews: StructuredDiffReviewRepository) {
+    /**
+     * Links the successor, transfers any pinned review decisions and publishes the amendment. A retry
+     * accepts a published record only when it points to the same target.
+     */
     fun completeLink(amendmentId: UUID, sourceVersionId: UUID, targetVersionId: UUID, authorization: String?, sessionId: UUID? = null) {
         val record = amendmentClient.getAmendment(amendmentId, authorization)
             ?: throw DownstreamException("change record missing after version publish")
@@ -28,12 +32,15 @@ class AmendmentActions(private val amendmentClient: AmendmentClient, private val
         }
     }
 
+    /** Matches editor candidates and amendment rows against the published review before submitting decisions. */
     private fun transferReview(sessionId: UUID, amendmentId: UUID, authorization: String?) {
         val snapshot = amendmentClient.diffReview(amendmentId, authorization) ?: return
         val editorRun = reviews.candidates(sessionId)
         val decisions = reviews.decisions(sessionId).associateBy { it.key }
         val editorRows = sessions.changeRecord(sessionId)?.changes.orEmpty().mapNotNull { row -> row.id?.let { it to row } }.toMap()
         val amendmentRows = amendmentClient.getAmendment(amendmentId, authorization)?.changes.orEmpty()
+
+        /** Identifies a candidate by its facet and sorted source and target logical IDs. */
         fun signature(item: DiffItem): String = "${item.facet}|${item.beforeRefs.map { it.logicalId }.sorted()}|${item.afterRefs.map { it.logicalId }.sorted()}"
         val editorCandidates = editorRun.associateBy(::signature)
         for (candidate in snapshot.candidates) {
@@ -50,9 +57,11 @@ class AmendmentActions(private val amendmentClient: AmendmentClient, private val
         }
     }
 
+    /** Tests whether a published change row has the requested source and target identities. */
     private fun matches(before: UUID?, after: UUID?, row: LinkedAmendmentChange): Boolean =
         before == row.beforeRef?.logicalId && after == (row.afterRef?.logicalId ?: row.pendingAfterLogicalId)
 
+    /** Asks Amendment to refresh review status for the constitution's legal version. */
     fun refresh(constitutionId: UUID, legalVersionId: UUID, authorization: String?) {
         amendmentClient.refreshReviewStatus(constitutionId, legalVersionId, authorization)
     }

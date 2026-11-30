@@ -11,6 +11,10 @@ import java.util.UUID
 
 @RestController
 class ImportExportController(private val exports: ImportExportService, private val access: WriteAccess) {
+    /**
+     * Returns one page of records from the submitted import or its prepared snapshot.
+     * Pass the response's next cursor to continue reading the same snapshot.
+     */
     @GetMapping("/import-jobs/{id}/export")
     fun export(
         @RequestHeader(value = "Authorization", required = false) authorization: String?,

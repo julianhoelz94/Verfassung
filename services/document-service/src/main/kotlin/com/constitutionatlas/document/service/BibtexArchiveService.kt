@@ -36,6 +36,7 @@ class BibtexArchiveService(private val files: DocumentFileRepository) {
         }
     }
 
+    /** Produces a bounded ZIP entry basename after stripping directories and replacing unsafe characters. */
     private fun safeName(name: String): String = name.substringAfterLast('/').substringAfterLast('\\')
         .replace(Regex("[^\\p{L}\\p{N}._-]+"), "_").take(120).trim('.')
         .ifBlank { "attachment" }

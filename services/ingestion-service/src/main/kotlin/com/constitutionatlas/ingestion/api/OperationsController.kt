@@ -10,6 +10,7 @@ data class OperationsStatus(val service: String, val queues: List<OperationQueue
 
 @RestController
 class OperationsController(private val operations: OperationsService) {
+    /** Returns ingestion queue counts and ages to administrators and callers with the `operations:read` scope. */
     @GetMapping("/operations/status")
     fun status(@RequestHeader(value = "Authorization", required = false) authorization: String?): OperationsStatus = operations.status(authorization)
 }

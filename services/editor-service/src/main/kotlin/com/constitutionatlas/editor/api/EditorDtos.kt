@@ -6,14 +6,19 @@ import com.fasterxml.jackson.annotation.JsonValue
 import java.time.Instant
 import java.util.UUID
 
+/** Tests for the administrator role in the authenticated actor's roles. */
 fun Actor.isAdmin(): Boolean = "admin" in roles
 
+/** Allows editors and administrators to edit drafts. */
 fun Actor.canEdit(): Boolean = isAdmin() || "editor" in roles
 
+/** Allows reviewers and administrators to review drafts. */
 fun Actor.canReview(): Boolean = isAdmin() || "reviewer" in roles
 
+/** Allows publishers and administrators to publish drafts. */
 fun Actor.canPublish(): Boolean = isAdmin() || "publisher" in roles
 
+/** Tests whether the actor has an editing, reviewing or publishing role. */
 fun Actor.isEditorial(): Boolean = canEdit() || canReview() || canPublish()
 
 enum class EditSessionStatus {
@@ -24,16 +29,19 @@ enum class EditSessionStatus {
     DISCARDED,
     ;
 
+    /** Returns the lowercase session status used in JSON and database records. */
     @JsonValue
     fun toJson(): String = name.lowercase()
 
     companion object {
         val inProgress: List<EditSessionStatus> = listOf(OPEN, REVIEWING, APPROVED)
 
+        /** Resolves a stored status case-insensitively and rejects unknown values. */
         fun fromDb(value: String): EditSessionStatus =
             entries.find { it.toJson() == value.lowercase() }
                 ?: throw IllegalArgumentException("Unknown session status '$value'")
 
+        /** Parses a wire status using the same rules as persisted session state. */
         @JvmStatic
         @JsonCreator
         fun fromJson(value: String): EditSessionStatus = fromDb(value)
@@ -135,6 +143,7 @@ enum class SearchIndexStatus {
     FAILED,
     ;
 
+    /** Returns the lowercase search indexing status for the draft preview. */
     @JsonValue
     fun toJson(): String = name.lowercase()
 }

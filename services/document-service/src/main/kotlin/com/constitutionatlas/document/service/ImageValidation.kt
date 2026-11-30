@@ -2,12 +2,17 @@ package com.constitutionatlas.document.service
 
 /** Inspect signatures and dimensions before storing images; malformed decoders fail closed. */
 internal object ImageValidation {
+    /** Checks the declared image signature and dimensions, treating decoder failures as invalid uploads. */
     fun accepts(contentType: String, bytes: ByteArray): Boolean =
         validImageSignature(contentType, bytes) && runCatching { validImageDimensions(contentType, bytes) }.getOrDefault(false)
 
+    /** Matches the declared image format to its required byte markers. */
     private fun validImageSignature(contentType: String, bytes: ByteArray): Boolean {
+        /** Compares a header signature at the given offset, returning false for a truncated header. */
         fun at(offset: Int, signature: ByteArray): Boolean =
             bytes.size >= offset + signature.size && signature.indices.all { bytes[offset + it] == signature[it] }
+
+        /** Encodes a textual image header marker using its on-disk ASCII representation. */
         fun ascii(value: String): ByteArray = value.toByteArray(Charsets.US_ASCII)
         return when (contentType) {
             "image/jpeg" -> at(0, byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte()))
@@ -19,6 +24,7 @@ internal object ImageValidation {
         }
     }
 
+    /** Enforces the width, height and total pixel limits using the first image or its format header. */
     private fun validImageDimensions(contentType: String, bytes: ByteArray): Boolean {
         val dimensions = when (contentType) {
             "image/jpeg", "image/png", "image/gif" -> {
@@ -40,6 +46,8 @@ internal object ImageValidation {
                 val index = bytes.indices.firstOrNull { at ->
                     at + 16 <= bytes.size && marker.indices.all { bytes[at + it] == marker[it] }
                 } ?: return false
+
+                /** Reads a four-byte dimension from the AVIF image spatial extents field. */
                 fun bigEndian(offset: Int): Int =
                     ((bytes[offset].toInt() and 255) shl 24) or
                         ((bytes[offset + 1].toInt() and 255) shl 16) or
@@ -52,6 +60,7 @@ internal object ImageValidation {
         return dimensions.first in 1..10000 && dimensions.second in 1..10000 && dimensions.first.toLong() * dimensions.second <= 100_000_000
     }
 
+    /** Reads canvas dimensions from VP8X, VP8L or VP8 headers and returns null for unrecognized layouts. */
     private fun webpDimensions(bytes: ByteArray): Pair<Int, Int>? {
         if (bytes.size < 30) return null
         val subtype = String(bytes, 12, 4, Charsets.US_ASCII)

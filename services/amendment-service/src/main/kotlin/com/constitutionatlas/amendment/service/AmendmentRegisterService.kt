@@ -9,6 +9,10 @@ data class AmendmentRegisterPage(val constitutionId: UUID, val items: List<Amend
 
 @Service
 class AmendmentRegisterService(private val amendments: AmendmentService) {
+    /**
+     * Searches published amendments by text, unit and date range, returning a bounded page ordered by enactment
+     * date, title and ID.
+     */
     fun search(constitution: UUID, query: String, unit: String?, from: LocalDate?, until: LocalDate?, dateKind: String, offset: Int, limit: Int): AmendmentRegisterPage {
         require(query.length <= 200 && (unit?.length ?: 0) <= 512 && offset >= 0 && limit in 1..50) { "Invalid amendment register query" }
         require(dateKind in setOf("instrument", "effective") && (from == null || until == null || from <= until)) { "Invalid date filter" }

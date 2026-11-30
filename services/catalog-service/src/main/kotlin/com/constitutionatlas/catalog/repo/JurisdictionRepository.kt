@@ -9,18 +9,21 @@ import java.util.UUID
 
 @Repository
 class JurisdictionRepository(private val jdbc: JdbcTemplate) {
+    /** Returns the jurisdiction summary for an exact ID, or null if absent. */
     fun find(id: UUID): JurisdictionSummary? = jdbc.query(
         "SELECT * FROM jurisdictions WHERE id = ?",
         mapper,
         id,
     ).firstOrNull()
 
+    /** Lists immediate children by name. A null parent selects root jurisdictions. */
     fun children(parentId: UUID?): List<JurisdictionSummary> = jdbc.query(
         "SELECT * FROM jurisdictions WHERE parent_id IS NOT DISTINCT FROM ?::uuid ORDER BY name, id",
         mapper,
         parentId,
     )
 
+    /** Walks parent links and returns ancestors from the root down to the immediate parent. */
     fun ancestors(id: UUID): List<JurisdictionSummary> = jdbc.query(
         """
         WITH RECURSIVE ancestors AS (
@@ -36,6 +39,7 @@ class JurisdictionRepository(private val jdbc: JdbcTemplate) {
         id,
     )
 
+    /** Creates a jurisdiction with its parent, classification and optional dates of existence. */
     fun insert(
         parentId: UUID?,
         slug: String,
@@ -62,6 +66,7 @@ class JurisdictionRepository(private val jdbc: JdbcTemplate) {
         return JurisdictionSummary(id, parentId, slug, name, kind, code, historical, existedFrom, existedUntil)
     }
 
+    /** Sets or clears the date from which the jurisdiction existed. */
     fun setExistenceDates(id: UUID, existedFrom: LocalDate?) {
         jdbc.update("UPDATE jurisdictions SET existed_from = ? WHERE id = ?", existedFrom?.let(java.sql.Date::valueOf), id)
     }

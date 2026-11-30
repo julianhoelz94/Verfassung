@@ -11,6 +11,7 @@ import java.util.UUID
 
 @Repository
 class AuditOutboxRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectMapper) {
+    /** Locks the oldest due audit event, skipping rows held by another worker. */
     fun claimNext(): PendingAudit? = jdbc.query(
         """
         SELECT id, created_at, payload FROM outbox_events
@@ -21,10 +22,12 @@ class AuditOutboxRepository(private val jdbc: JdbcTemplate, private val mapper: 
         DomainEvents.AUDIT_APPEND_REQUESTED,
     ).firstOrNull()
 
+    /** Marks the event published and clears its delivery error. */
     fun delivered(id: UUID) {
         jdbc.update("UPDATE outbox_events SET published_at = clock_timestamp(), last_error = NULL WHERE id = ?", id)
     }
 
+    /** Records the delivery failure and schedules the next attempt. */
     fun failed(id: UUID, error: String) {
         jdbc.update(
             """
@@ -37,6 +40,7 @@ class AuditOutboxRepository(private val jdbc: JdbcTemplate, private val mapper: 
         )
     }
 
+    /** Summarizes pending and failed deliveries by editor queue. */
     fun statuses(): List<Map<String, Any>> = listOf(
         "audit" to listOf(DomainEvents.AUDIT_APPEND_REQUESTED),
         "search" to listOf(DomainEvents.SEARCH_REINDEX_REQUESTED),

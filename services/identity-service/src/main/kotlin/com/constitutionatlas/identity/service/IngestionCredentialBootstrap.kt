@@ -21,6 +21,10 @@ class IngestionCredentialBootstrap(
     @Value("\${identity.internal.ingestion-credentials.audit:}") private val audit: String,
     @Value("\${identity.internal.ingestion-credentials.search:}") private val search: String,
 ) : ApplicationRunner {
+    /**
+     * Provisions separate deployment-managed credentials for ingestion publication, audit writes and search
+     * reindexing.
+     */
     @Transactional
     override fun run(args: ApplicationArguments) {
         provisionManagedCredentials(

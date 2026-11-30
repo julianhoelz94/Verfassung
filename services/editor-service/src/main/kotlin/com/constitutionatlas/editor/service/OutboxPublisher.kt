@@ -20,6 +20,10 @@ class OutboxPublisher(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /**
+     * Retries pending search and amendment actions, recording successful delivery or the failure for a
+     * later attempt.
+     */
     @Scheduled(fixedDelayString = "\${editor.outbox.poll-ms:5000}")
     @Transactional
     fun processDue() {

@@ -10,6 +10,7 @@ object Totp {
     private const val PERIOD_SECONDS = 30L
     private const val DIGITS = 6
 
+    /** Derives a numeric one-time code for the supplied secret, timestamp, digit count and time step. */
     fun generate(
         secretBase32: String,
         instant: Instant = Instant.now(),
@@ -20,6 +21,7 @@ object Totp {
         return otp(Base32.decode(secretBase32), counter, digits)
     }
 
+    /** Checks the six-digit input against the current time step and the configured window on either side. */
     fun matches(
         secretBase32: String,
         code: String,
@@ -36,6 +38,7 @@ object Totp {
         return (-window..window).any { offset -> otp(secret, counter + offset, DIGITS) == normalized }
     }
 
+    /** Builds a TOTP provisioning URI with the issuer, account label and Base32 secret. */
     fun otpauthUrl(
         issuer: String,
         account: String,
@@ -47,6 +50,7 @@ object Totp {
         return "otpauth://totp/$label?$query"
     }
 
+    /** Computes the zero-padded counter code using dynamic truncation of HMAC-SHA1. */
     private fun otp(
         secret: ByteArray,
         counter: Long,
@@ -65,6 +69,7 @@ object Totp {
         return (binary % modulus).toString().padStart(digits, '0')
     }
 
+    /** Encodes a provisioning URI component in UTF-8 using percent escapes for spaces. */
     private fun encode(value: String): String =
         java.net.URLEncoder.encode(value, Charsets.UTF_8).replace("+", "%20")
 }
@@ -72,6 +77,7 @@ object Totp {
 object Base32 {
     private const val ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
 
+    /** Encodes the secret bytes in unpadded Base32 for authenticator provisioning. */
     fun encode(bytes: ByteArray): String {
         if (bytes.isEmpty()) {
             return ""
@@ -93,6 +99,7 @@ object Base32 {
         return output.toString()
     }
 
+    /** Decodes Base32 secret text, ignoring case, spaces and padding, and rejects unknown characters. */
     fun decode(text: String): ByteArray {
         val cleaned = text.trim().uppercase().replace("=", "").replace(" ", "")
         if (cleaned.isEmpty()) {

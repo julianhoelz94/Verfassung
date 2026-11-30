@@ -31,6 +31,10 @@ class ImportService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /**
+     * Transactionally stages an import using scoped retry receipts, validates against pinned settings, and
+     * records validation failures. Downstream drafts are created during preparation.
+     */
     @Transactional
     fun importVersion(authorization: String?, submittedBy: UUID, request: ImportRequest, batchId: UUID? = null, idempotencyKey: String? = null, expectedChecksum: String? = null): ImportJobDto {
         val identity = ImportStagingIdentity(importJobRepository, objectMapper)
@@ -55,13 +59,16 @@ class ImportService(
         return importJobRepository.find(jobId)!!
     }
 
+    /** Returns the persisted import status and diagnostics, or null for an unknown job. */
     fun getJob(jobId: UUID): ImportJobDto? = importJobRepository.find(jobId)
 
+    /** Creates an owner-bound batch and returns its initial receiving state. */
     fun createBatch(ownerId: UUID): ImportBatchDto {
         val id = importJobRepository.createBatch(ownerId)
         return ImportBatchDto(id, emptyList(), "receiving")
     }
 
+    /** Requires batch ownership and derives aggregate progress from the batch's staged items. */
     fun getBatch(batchId: UUID, actorId: UUID): ImportBatchDto {
         val owner = importJobRepository.batchOwner(batchId) ?: throw com.constitutionatlas.platform.NotFoundException("Unknown or expired import batch")
         if (owner != actorId) throw com.constitutionatlas.platform.ForbiddenException("Import batch belongs to another principal")
@@ -76,6 +83,10 @@ class ImportService(
         return ImportBatchDto(batchId, items, status)
     }
 
+    /**
+     * Locks the owner's batch, enforces the item/key limits, and stages or reuses the item by its checksum-
+     * bound key.
+     */
     @Transactional
     fun stageBatchItem(authorization: String?, batchId: UUID, actorId: UUID, item: StageBatchItemRequest): ImportJobDto {
         val key = item.idempotencyKey.trim()
@@ -88,11 +99,13 @@ class ImportService(
         return importVersion(authorization, actorId, item.payload, batchId, key, item.checksumSha256)
     }
 
+    /** Validates pagination and lists jobs filtered by status, owner, and archive state. */
     fun listJobs(status: String?, owner: UUID? = null, archived: Boolean = false, limit: Int = 100, offset: Int = 0): List<ImportJobDto> {
         require(limit in 1..100 && offset >= 0) { "Invalid pagination" }
         return importJobRepository.list(status, limit, owner, archived, offset)
     }
 
+    /** Requires the submitting actor and a finished job before changing its archive state. */
     @Transactional
     fun archive(jobId: UUID, actorId: UUID, archived: Boolean) {
         val job = importJobRepository.find(jobId) ?: throw com.constitutionatlas.platform.NotFoundException("Unknown import job")
@@ -100,8 +113,10 @@ class ImportService(
         if (!importJobRepository.setArchived(jobId, actorId, archived)) throw ResponseStatusException(HttpStatus.CONFLICT, "Only finished imports can be archived")
     }
 
+    /** Returns the original persisted import request, or null when the job does not exist. */
     fun stagedRequest(jobId: UUID): ImportRequest? = importJobRepository.request(jobId)
 
+    /** Confirms a proposed outline only for a new constitution and a job still awaiting confirmation. */
     fun confirmOutline(authorization: String?, jobId: UUID, actorId: UUID): ImportJobDto {
         val request = importJobRepository.request(jobId) ?: throw com.constitutionatlas.platform.NotFoundException("Unknown import job")
         if (request.outline?.kinds.isNullOrEmpty()) throw ResponseStatusException(HttpStatus.CONFLICT, "Import has no proposed outline")
@@ -114,6 +129,10 @@ class ImportService(
         return importJobRepository.find(jobId)!!
     }
 
+    /**
+     * Checks staged content and settings pins, claims preparation, and writes a recoverable draft. Runtime
+     * write failures become stored preparation diagnostics.
+     */
     fun prepare(authorization: String?, jobId: UUID, actorId: UUID): ImportJobDto {
         val request = importJobRepository.request(jobId) ?: throw com.constitutionatlas.platform.NotFoundException("Unknown import job")
         ImportRichContentValidation.requireValid(request.roots)
@@ -139,10 +158,12 @@ class ImportService(
         return importJobRepository.find(jobId)!!
     }
 
+    /** Trims the review reason and rejects values outside the required 10–2000 character range. */
     private fun reviewReason(reason: String): String = reason.trim().also {
         if (it.length !in 10..2000) throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Review reason must contain 10 to 2000 characters")
     }
 
+    /** Validates the current prepared Content snapshot and records its approval pins and reviewer reason. */
     fun approve(authorization: String?, jobId: UUID, actorId: UUID, reason: String): ImportJobDto {
         val recordedReason = reviewReason(reason)
         val versionId = importJobRepository.find(jobId)?.versionId
@@ -153,13 +174,20 @@ class ImportService(
         return importJobRepository.find(jobId)!!
     }
 
+    /** Records a validated rejection reason only while the import is pending review. */
     fun reject(jobId: UUID, actorId: UUID, reason: String): ImportJobDto {
         if (!importJobRepository.reject(jobId, actorId, reviewReason(reason))) throw ResponseStatusException(HttpStatus.CONFLICT, "Import is not pending review")
         return importJobRepository.find(jobId)!!
     }
 
+    /** Returns the import's persisted chronological review history. */
     fun reviewDecisions(jobId: UUID): List<com.constitutionatlas.ingestion.api.ReviewDecisionDto> = importJobRepository.reviewDecisions(jobId)
 
+    /**
+     * Claims an approved import, verifies its snapshot pins, seals Content, and publishes Catalog using the
+     * machine credential. Failures restore approval when the version remains unpublished. Reconciliation
+     * resolves uncertain publication outcomes.
+     */
     fun publish(authorization: String?, jobId: UUID, actorId: UUID): ImportJobDto {
         if (publishToken.isBlank()) throw ImportPublicationException(HttpStatus.SERVICE_UNAVAILABLE, "publication_not_configured")
         if (!importJobRepository.claimPublication(jobId, actorId)) throw ResponseStatusException(HttpStatus.CONFLICT, "Import is not approved for publication")
@@ -219,6 +247,10 @@ class ImportService(
         return ImportPublicationException(HttpStatus.BAD_REQUEST, code, safePath, logicalId)
     }
 
+    /**
+     * Reconciles stale publication attempts against Catalog, completing published jobs or restoring approval
+     * while logging individual failures for retry.
+     */
     @Scheduled(initialDelay = 120_000, fixedDelay = 60_000)
     fun reconcilePublications() {
         for (job in importJobRepository.stalePublications()) {
@@ -235,14 +267,20 @@ class ImportService(
         }
     }
 
+    /** Reads Catalog publication state using the configured machine publication credential. */
     private fun publishedVersionStatus(versionId: UUID): String? =
         DownstreamAuth.withAuthorization("Bearer $publishToken") { catalogClient.version(versionId)?.publicationStatus }
 
+    /** Resolves a constitution by slug within the selected jurisdiction or country ownership scope. */
     private fun findSelectedConstitution(request: ImportRequest) = request.jurisdictionId?.let {
         catalogClient.getJurisdiction(it)
         catalogClient.findJurisdictionConstitution(it, request.constitutionSlug)
     } ?: if (request.jurisdictionId == null) catalogClient.findConstitution(request.isoCode.trim().uppercase(), request.constitutionSlug) else null
 
+    /**
+     * Creates missing Catalog resources, verifies settings and reserved-version pins, writes Content, and
+     * records preparation under the active attempt.
+     */
     private fun persistDraft(jobId: UUID, request: ImportRequest, attempt: UUID) {
         val iso = request.isoCode.trim().uppercase()
         if (request.jurisdictionId == null && catalogClient.getCountry(iso) == null) {

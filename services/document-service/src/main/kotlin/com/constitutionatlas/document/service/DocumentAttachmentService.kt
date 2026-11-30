@@ -17,6 +17,7 @@ class DocumentAttachmentService(
     private val files: DocumentFileRepository,
     private val repository: DocumentRepository,
 ) {
+    /** Validates a new attachment, adds it to a fresh revision and records the change. */
     @Transactional
     fun add(id: UUID, expectedRevision: Int, fileName: String, contentType: String, bytes: ByteArray, actor: Actor): DocumentDto {
         files.validate(fileName, contentType, bytes)
@@ -28,6 +29,7 @@ class DocumentAttachmentService(
         return documents.get(id)
     }
 
+    /** Removes an existing attachment from a new revision while preserving earlier manifests. */
     @Transactional
     fun remove(id: UUID, attachmentId: UUID, expectedRevision: Int, actor: Actor): DocumentDto {
         val current = documents.get(id)
@@ -38,6 +40,7 @@ class DocumentAttachmentService(
         return documents.get(id)
     }
 
+    /** Marks the selected attachment as primary in a new document revision. */
     @Transactional
     fun primary(id: UUID, attachmentId: UUID, expectedRevision: Int, actor: Actor): DocumentDto {
         val current = documents.get(id)
@@ -48,6 +51,7 @@ class DocumentAttachmentService(
         return documents.get(id)
     }
 
+    /** Rejects stale edits before copying the current metadata for the attachment change. */
     private fun newRevision(current: DocumentDto, expectedRevision: Int, actor: Actor): DocumentDto {
         if (current.currentRevision != expectedRevision) throw DocumentConflictException("Document revision changed")
         return documents.revise(
@@ -62,6 +66,7 @@ class DocumentAttachmentService(
         )
     }
 
+    /** Requires the attachment to appear in the supplied document revision's manifest. */
     private fun requireAttachment(document: DocumentDto, attachmentId: UUID) {
         if (document.revision.attachments.none { it.id == attachmentId }) throw NotFoundException("Attachment not found")
     }

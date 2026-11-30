@@ -14,9 +14,16 @@ import java.util.UUID
 /** Publishes a copy-on-write successor against pinned source/settings generations. Retries reuse the session reservation. */
 @Service
 class StructuredPublicationService(private val drafts: StructuredDraftRepository, private val sources: StructuredSourceClient, private val client: OrderedPublishClient) {
+    /** Locks the session row before preparing or publishing a structured draft. */
     fun lock(session: UUID) = drafts.lockSession(session)
+
+    /** Looks up the Catalog successor already reserved for this session's publication attempt. */
     fun reservation(session: UUID, authorization: String?): CatalogVersion? = client.reservation(session, authorization)
 
+    /**
+     * Pins the current source and settings for a session with no structured edits so publication can
+     * verify them later.
+     */
     fun pinUnchanged(session: UUID, version: UUID) {
         if (drafts.pin(session) != null) {
             prepare(session, version)
@@ -29,6 +36,10 @@ class StructuredPublicationService(private val drafts: StructuredDraftRepository
         drafts.createPin(session, source, settings.id)
     }
 
+    /**
+     * Checks the saved pin against Content and Catalog, then replays the saved operations into a
+     * publication preview.
+     */
     fun prepare(session: UUID, version: UUID): StructuredDraftPreview {
         val pin = drafts.pin(session) ?: throw ConflictException("No structured draft")
         val source = sources.source(version)
@@ -38,6 +49,10 @@ class StructuredPublicationService(private val drafts: StructuredDraftRepository
         return StructuredDraftPreview(session, version, pin.sourceGeneration, pin.settingsRevisionId, pin.generation, pin.rootRevisionIds, operations, StructuredDraftEngine.replay(source.roots, operations, settings))
     }
 
+    /**
+     * Returns original root positions whose revision or position changes in the successor, including
+     * removed roots.
+     */
     fun changedSourceRootIndexes(preview: StructuredDraftPreview): Set<Int> {
         val original = sources.source(preview.sourceVersionId)
         val target = OrderedSuccessorPlan.build(original.roots, preview.roots, preview.operations).zip(preview.roots).associate { (write, node) -> node.logicalId to write }
@@ -47,6 +62,10 @@ class StructuredPublicationService(private val drafts: StructuredDraftRepository
         }.toSet()
     }
 
+    /**
+     * Reserves the Catalog successor and writes its ordered snapshot with the source generation and
+     * session attempt ID.
+     */
     fun write(preview: StructuredDraftPreview, source: CatalogVersion, hopKind: String, comment: String?, authorization: String?): Pair<CatalogVersion, OrderedSnapshot> {
         val original = sources.source(source.id)
         if (original.generation != preview.sourceGeneration || original.roots.map { it.revisionId } != preview.sourceRootRevisionIds) throw ConflictException("Pinned source changed", "stale_source")

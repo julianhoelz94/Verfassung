@@ -21,6 +21,7 @@ class StructuredSourceClient(@Value("\${content.api.url}") contentUrl: String, @
     private val content = timedRestClient(contentUrl)
     private val catalog = timedRestClient(catalogUrl)
 
+    /** Loads the ordered source snapshot and its generation from Content. */
     fun source(version: UUID): DraftSource = try {
         content.get().uri("/versions/{id}/content", version)
             .apply { if (bearer.isNotBlank()) header("Authorization", bearerHeader(bearer)) }
@@ -30,6 +31,7 @@ class StructuredSourceClient(@Value("\${content.api.url}") contentUrl: String, @
         throw DownstreamException("Ordered source unavailable", ex)
     }
 
+    /** Reads the outline and settings revision pinned to the version in Catalog. */
     fun settings(version: UUID): DraftSettings = try {
         catalog.get().uri("/versions/{id}/settings", version).retrieve().body(DraftSettings::class.java)
             ?: throw DownstreamException("Missing version-pinned settings")

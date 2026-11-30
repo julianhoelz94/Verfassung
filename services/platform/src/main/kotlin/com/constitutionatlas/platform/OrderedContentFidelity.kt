@@ -1,8 +1,15 @@
 package com.constitutionatlas.platform
 
-/** A retry may reuse an already persisted snapshot only when every supplied value agrees. */
+/** Compares the content and identities of a retried write with an already persisted snapshot. */
 object OrderedContentFidelity {
+    /**
+     * Checks whether persisted roots represent the submitted write in the same order.
+     *
+     * Supplied node and text-entry logical IDs must match. Nonempty lineage is compared on text entries.
+     * Text, rich formatting, references and nested children are compared entry by entry.
+     */
     fun matches(expected: List<OrderedNodeWrite>, actual: List<OrderedNode>): Boolean {
+        /** Compares one submitted node and its descendants with the corresponding stored node. */
         fun node(left: OrderedNodeWrite, right: OrderedNode): Boolean =
             (left.logicalId == null || left.logicalId == right.logicalId) &&
                 (left.kind == null || left.kind == right.kind) &&

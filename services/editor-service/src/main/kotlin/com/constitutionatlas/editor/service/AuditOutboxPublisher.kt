@@ -13,6 +13,7 @@ class AuditOutboxPublisher(private val outbox: AuditOutboxRepository, private va
     private val transaction = TransactionTemplate(transactions)
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /** Processes up to ten due audit events, using one transaction per event to claim it and record success or retry. */
     @Scheduled(fixedDelayString = "\${editor.audit.poll-ms:5000}", initialDelayString = "\${editor.audit.poll-ms:5000}")
     fun processDue() {
         repeat(10) {

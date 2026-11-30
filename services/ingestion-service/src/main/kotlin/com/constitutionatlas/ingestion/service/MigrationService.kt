@@ -25,7 +25,13 @@ import java.util.UUID
 
 @Service
 class MigrationService(private val repository: MigrationRepository, private val imports: ImportService, private val domains: MigrationDomainClient, private val mapper: ObjectMapper) {
+    /** Reports whether the actor has an editor, reviewer, publisher, or administrator role. */
     private fun staff(actor: Actor) = actor.roles.any { it in setOf("editor", "reviewer", "publisher", "admin") }
+
+    /**
+     * Requires migration access and run ownership, optionally permitting editorial staff to inspect another
+     * owner's run.
+     */
     private fun owned(id: UUID, actor: Actor, allowStaff: Boolean = true): UUID {
         if (!staff(actor) && "ingestion:import" !in actor.scopes) throw ForbiddenException("Migration access requires an import scope or staff role")
         val owner = repository.owner(id) ?: throw NotFoundException("Unknown migration run")
@@ -33,6 +39,10 @@ class MigrationService(private val repository: MigrationRepository, private val 
         return owner
     }
 
+    /**
+     * Validates a bounded source inventory and serializes owner/run-key creation, reusing a receipt only when
+     * its canonical manifest hash matches.
+     */
     @Transactional
     fun create(actor: Actor, request: CreateMigrationRun): MigrationRun {
         require(request.runKey.length in 1..200 && request.title.length in 1..512 && request.sources.size in 1..100) { "Run requires a stable key, title and 1 to 100 source records" }
@@ -58,11 +68,16 @@ class MigrationService(private val repository: MigrationRepository, private val 
         return get(id, actor)
     }
 
+    /** Projects accessible migration runs into identity, title, owner, and coverage summaries. */
     fun list(actor: Actor): List<Map<String, Any>> = repository.list(actor.id, staff(actor)).map { id ->
         val run = get(id, actor)
         mapOf("id" to id, "title" to run.manifest.title, "ownerId" to run.ownerId, "coverage" to run.coverage)
     }
 
+    /**
+     * Authorizes run access and merges current import-job outcomes into its items and source/resource coverage
+     * counts.
+     */
     fun get(id: UUID, actor: Actor): MigrationRun {
         val owner = owned(id, actor)
         val manifest = repository.manifest(id)
@@ -90,6 +105,10 @@ class MigrationService(private val repository: MigrationRepository, private val 
         )
     }
 
+    /**
+     * Locks the owner's run, validates a bounded resource and its stable source key, and stages snapshot jobs.
+     * A source key associated with different content is rejected.
+     */
     @Transactional
     fun stage(run: UUID, actor: Actor, request: StageMigrationItem, authorization: String?): MigrationItem {
         owned(run, actor, allowStaff = false)
@@ -119,6 +138,10 @@ class MigrationService(private val repository: MigrationRepository, private val 
         return repository.items(run).first { it.id == id }
     }
 
+    /**
+     * Requires editor access and resolved dependencies, claims an attempt, records preparation outcomes, and
+     * scrubs captured bytes only after successful persistence.
+     */
     fun prepare(run: UUID, itemId: UUID, actor: Actor, authorization: String?): MigrationItem {
         owned(run, actor)
         if (actor.roles.none { it == "editor" || it == "admin" }) throw ForbiddenException("Preparing migration resources requires an editor")
@@ -142,6 +165,7 @@ class MigrationService(private val repository: MigrationRepository, private val 
         return repository.items(run).first { it.id == itemId }
     }
 
+    /** Authorizes access to the run item and validates pagination before returning its preparation history. */
     fun attempts(run: UUID, item: UUID, actor: Actor, offset: Int, limit: Int): com.constitutionatlas.ingestion.api.MigrationAttemptPage {
         owned(run, actor)
         if (repository.items(run).none { it.id == item }) throw NotFoundException("Migration item does not belong to this run")
@@ -149,7 +173,12 @@ class MigrationService(private val repository: MigrationRepository, private val 
         return repository.attempts(item, offset, limit)
     }
 
+    /**
+     * Hashes canonical JSON with SHA-256 to give equivalent object-property orderings the same migration retry
+     * identity.
+     */
     private fun hash(node: JsonNode): String {
+        /** Recursively sorts JSON object keys while preserving array order and scalar values. */
         fun canonical(value: JsonNode): JsonNode = when {
             value.isObject -> mapper.createObjectNode().also { target -> value.propertyNames().asSequence().sorted().forEach { key -> target.set(key, canonical(value.path(key))) } }
             value.isArray -> mapper.createArrayNode().also { target -> value.forEach { target.add(canonical(it)) } }

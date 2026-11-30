@@ -16,16 +16,23 @@ import java.util.UUID
 
 @Service
 class CuratedComparisonService(private val comparisons: CuratedComparisonRepository, private val catalog: CatalogRepository, private val targets: ArchiveTargetClient, private val mapper: ObjectMapper) {
+    /** Applies public or staff visibility and flags comparisons whose pinned versions have newer editorial revisions. */
     fun get(id: UUID, staff: Boolean): CuratedComparison {
         val item = comparisons.find(id) ?: throw NotFoundException("Unknown comparison")
         if (!staff && item.state != "published") throw NotFoundException("Unknown comparison")
         return item.copy(needsReview = item.definition.columns.any { column -> catalog.findVersion(column.versionId)?.currentVersionId?.let { it != column.versionId } == true })
     }
+
+    /** Lists visible comparison summaries with their current review flags. */
     fun list(staff: Boolean) = comparisons.list(staff).map { id ->
         val item = get(id, staff)
         mapOf("id" to id, "title" to item.definition.title, "state" to item.state, "needsReview" to item.needsReview)
     }
 
+    /**
+     * Validates the captured source and every topic correspondence against exact published snapshots. Reusing an
+     * attempt ID requires the same request.
+     */
     @Transactional
     fun create(request: CreateCuratedComparison, actor: UUID, authorization: String?): CuratedComparison {
         require(request.title.length in 1..512 && request.attribution.length in 1..10000 && request.sourceUrl.startsWith("https://") && request.sourceUrl.length <= 2048) { "Comparison requires title, attribution and HTTPS provenance" }
@@ -41,6 +48,8 @@ class CuratedComparisonService(private val comparisons: CuratedComparisonReposit
             val snapshot = targets.snapshot(column.versionId, authorization)
             require(snapshot.versionId == column.versionId) { "Content snapshot pin differs" }
             val ids = mutableSetOf<UUID>()
+
+            /** Collects node and entry logical IDs recursively for passage validation within this column. */
             fun collect(node: OrderedNode) {
                 ids += node.logicalId
                 node.content.forEach { entry ->
@@ -69,11 +78,17 @@ class CuratedComparisonService(private val comparisons: CuratedComparisonReposit
         return get(id, true)
     }
 
+    /** Records the actor's review and reason if the comparison is awaiting review. */
     fun review(id: UUID, actor: UUID, reason: String): CuratedComparison {
         require(reason.trim().length in 10..2000) { "Review reason requires 10 to 2000 characters" }
         if (!comparisons.review(id, actor, reason.trim())) throw ConflictException("Comparison is not awaiting review", "comparison_not_reviewable")
         return get(id, true)
     }
+
+    /**
+     * Requires public access to the pinned source before publishing a reviewed comparison. Repeated publication
+     * returns the current record.
+     */
     fun publish(id: UUID, actor: UUID): CuratedComparison {
         val current = get(id, true)
         if (current.state == "published") return current

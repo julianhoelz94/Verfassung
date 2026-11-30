@@ -65,6 +65,7 @@ data class OrderedTableCell(
 data class OrderedTableRow(val logicalId: UUID, val cells: List<OrderedTableCell>) : StrictOrderedWrite()
 
 data class OrderedTable(val caption: String? = null, val rows: List<OrderedTableRow>) : StrictOrderedWrite() {
+    /** Flattens table cells with spaces between cells and newlines between rows. */
     fun plainText(): String = rows.joinToString("\n") { row -> row.cells.joinToString(" ") { it.text } }
 }
 
@@ -110,6 +111,10 @@ data class OrderedSnapshot(
 
 /** Traversal preserves stored order and exact text bytes. Headings are metadata, not body text. */
 object OrderedContentText {
+    /**
+     * Renders entries in stored order, honoring explicit line breaks even on empty entries. Inserts a
+     * space at a child boundary only when the adjacent text has no separating whitespace.
+     */
     fun entries(content: List<OrderedEntry>): String = buildString {
         var previousChild = false
         for (entry in content) {
@@ -125,6 +130,10 @@ object OrderedContentText {
         }
     }
 
+    /**
+     * Returns the text entry's payload or recursively renders a child. Rejects incomplete or unknown
+     * entries.
+     */
     private fun entryText(entry: OrderedEntry): String = when (entry.type) {
         "text" -> requireNotNull(entry.text) { "Ordered text entry has no text" }
         "child" -> entries(requireNotNull(entry.node) { "Ordered child entry has no node" }.content)
@@ -174,6 +183,7 @@ data class OrderedSnapshotWrite(
 ) : StrictOrderedWrite()
 
 open class StrictOrderedWrite {
+    /** Rejects unrecognized JSON properties during deserialization of an ordered-content write. */
     @JsonAnySetter
     fun rejectUnknown(name: String, value: JsonNode): Unit = throw IllegalArgumentException("Unexpected content field '$name'")
 }

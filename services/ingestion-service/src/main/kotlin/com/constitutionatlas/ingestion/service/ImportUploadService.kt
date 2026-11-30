@@ -37,6 +37,10 @@ class ImportUploadService(
         const val MAX_BATCH_BYTES = 100 * 1024 * 1024
     }
 
+    /**
+     * Locks the owner's batch and reserves a checksum-bound upload within item and batch quotas, reusing only
+     * matching idempotency receipts.
+     */
     @Transactional
     fun begin(batchId: UUID, actor: Actor, request: BeginUploadRequest): ImportUploadDto {
         val key = request.idempotencyKey.trim()
@@ -60,8 +64,13 @@ class ImportUploadService(
         return status(uploads.find(id)!!)
     }
 
+    /** Returns upload progress after checking that the actor owns the unexpired upload. */
     fun get(id: UUID, actor: Actor): ImportUploadDto = status(owned(id, actor))
 
+    /**
+     * Locks the owner's unfinished upload, rejects completed uploads, and removes receiving chunks when
+     * canceling.
+     */
     @Transactional
     fun cancel(id: UUID, actor: Actor): ImportUploadDto {
         val upload = owned(id, actor, lock = true)
@@ -70,6 +79,10 @@ class ImportUploadService(
         return status(uploads.find(id)!!)
     }
 
+    /**
+     * Locks a receiving upload and validates index, decoded size, and checksum, accepting an existing chunk
+     * only when its bytes match.
+     */
     @Transactional
     fun putChunk(id: UUID, index: Int, actor: Actor, request: UploadChunkRequest): ImportUploadDto {
         val upload = owned(id, actor, lock = true)
@@ -92,6 +105,10 @@ class ImportUploadService(
         return status(upload)
     }
 
+    /**
+     * Locks and reconstructs a complete upload, verifies its total checksum, then stages the import or
+     * migration payload and removes chunk storage transactionally.
+     */
     @Transactional
     fun complete(authorization: String?, id: UUID, actor: Actor): ImportUploadDto {
         val upload = owned(id, actor, lock = true)
@@ -129,17 +146,20 @@ class ImportUploadService(
         return status(uploads.find(id)!!)
     }
 
+    /** Runs the scheduled deletion of expired upload reservations. */
     @Scheduled(fixedDelayString = "PT24H")
     fun cleanExpired() {
         uploads.cleanExpired()
     }
 
+    /** Loads an unexpired upload with optional locking and rejects actors other than its owner. */
     private fun owned(id: UUID, actor: Actor, lock: Boolean = false): UploadRow {
         val upload = uploads.find(id, lock) ?: throw NotFoundException("Unknown or expired import upload")
         if (upload.ownerId != actor.id) throw ForbiddenException("Import upload belongs to another principal")
         return upload
     }
 
+    /** Projects upload progress, calculating missing chunk indices only while it is receiving. */
     private fun status(upload: UploadRow): ImportUploadDto {
         val missing = if (upload.status != "receiving") {
             emptyList()
@@ -150,10 +170,19 @@ class ImportUploadService(
         return ImportUploadDto(upload.id, upload.batchId, upload.status, upload.totalBytes, CHUNK_BYTES, missing, upload.itemId, upload.migrationRunId)
     }
 
+    /** Rounds the reserved byte count up to the number of fixed-size upload chunks. */
     private fun chunkCount(upload: UploadRow): Int = (upload.totalBytes + CHUNK_BYTES - 1) / CHUNK_BYTES
+
+    /** Returns the lowercase hexadecimal SHA-256 digest of the supplied bytes. */
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    /** Raises HTTP 400 for invalid upload metadata or payload content. */
     private fun bad(message: String): Nothing = throw ResponseStatusException(HttpStatus.BAD_REQUEST, message)
+
+    /** Raises HTTP 409 for incompatible upload state or retry content. */
     private fun conflict(message: String): Nothing = throw ResponseStatusException(HttpStatus.CONFLICT, message)
+
+    /** Raises HTTP 413 when an upload or batch exceeds its size budget. */
     private fun tooLarge(message: String): Nothing = throw ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, message)
 }
 

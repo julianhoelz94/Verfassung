@@ -19,6 +19,10 @@ class EditorCredentialBootstrap(
     private val setup: SetupRepository,
     @Value("\${identity.internal.editor-credentials.token:}") private val token: String,
 ) : ApplicationRunner {
+    /**
+     * Provisions the editor service's deployment-managed credential with its publication and supporting service
+     * scopes.
+     */
     @Transactional
     override fun run(args: ApplicationArguments) {
         provisionManagedCredentials(users, setup, listOf(ManagedServiceCredential("managed-editor", token, SCOPES)))

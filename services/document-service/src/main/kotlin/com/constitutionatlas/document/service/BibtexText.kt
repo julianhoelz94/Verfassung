@@ -7,6 +7,7 @@ internal object BibtexText {
     private val accents = mapOf('"' to '\u0308', '\'' to '\u0301', '`' to '\u0300', '^' to '\u0302', '~' to '\u0303', '=' to '\u0304', '.' to '\u0307', 'c' to '\u0327', 'v' to '\u030C', 'u' to '\u0306', 'H' to '\u030B', 'r' to '\u030A')
     private val symbols = mapOf("ss" to "ß", "ae" to "æ", "AE" to "Æ", "oe" to "œ", "OE" to "Œ", "aa" to "å", "AA" to "Å", "o" to "ø", "O" to "Ø", "l" to "ł", "L" to "Ł", "i" to "ı", "j" to "ȷ", "textbackslash" to "\\", "textasciitilde" to "~", "textasciicircum" to "^")
 
+    /** Decodes supported TeX accents and symbols and normalizes whitespace for display. */
     fun text(raw: String): String {
         val result = StringBuilder()
         var index = 0
@@ -31,6 +32,7 @@ internal object BibtexText {
         return result.toString().replace(Regex("\\s+"), " ").trim()
     }
 
+    /** Locates the end of the TeX command following a backslash. */
     private fun commandEnd(raw: String, start: Int): Int {
         if (!raw[start].isLetter()) return start + 1
         var end = start
@@ -38,6 +40,7 @@ internal object BibtexText {
         return end
     }
 
+    /** Decodes a supported accent and returns the next unread position when it finds a base character. */
     private fun accent(raw: String, command: String, start: Int): Pair<String, Int>? {
         if (command.length != 1 || command[0] !in accents) return null
         var argument = start
@@ -50,6 +53,7 @@ internal object BibtexText {
             (argument + if (braced) 2 else 1)
     }
 
+    /** Converts known TeX symbols and escapes to text and preserves unknown command names. */
     private fun symbol(command: String): String = when {
         command in symbols -> symbols.getValue(command)
         command in setOf("url", "textit", "textbf", "emph", "textrm") -> ""
@@ -57,6 +61,7 @@ internal object BibtexText {
         else -> "\\$command"
     }
 
+    /** Parses a BibTeX creator list into personal names and literal names. */
     fun names(raw: String?): List<CreatorDto> = raw?.takeIf(String::isNotBlank)?.let {
         split(it, and = true).map { name ->
             val trimmed = name.trim()
@@ -77,6 +82,7 @@ internal object BibtexText {
         }
     } ?: emptyList()
 
+    /** Splits on the selected creator delimiter outside brace groups. */
     private fun split(value: String, and: Boolean): List<String> {
         val result = mutableListOf<String>()
         var depth = 0
@@ -103,10 +109,12 @@ internal object BibtexText {
         return result
     }
 
+    /** Builds the normalized creator value used to detect edits to imported names. */
     fun formatNames(creators: List<CreatorDto>): String = creators.joinToString(" and ") { creator ->
         creator.literal?.let { "{$it}" } ?: listOfNotNull(creator.family, creator.given?.takeIf(String::isNotBlank)).joinToString(", ")
     }
 
+    /** Checks brace nesting while allowing escaped braces in raw TeX. */
     fun balanced(value: String): Boolean {
         var depth = 0
         var escaped = false

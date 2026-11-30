@@ -13,10 +13,12 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 class LegacyMappingController(private val mappings: LegacyMappingService, private val access: WriteAccess) {
+    /** Records a catalog writer's mapping from a legacy source URL to an archive target. */
     @PostMapping("/legacy-mappings")
     @ResponseStatus(HttpStatus.CREATED)
     fun create(@RequestHeader(value = "Authorization", required = false) authorization: String?, @RequestBody request: LegacyMappingRequest): LegacyMapping = mappings.create(request, access.requireCatalogWriter(authorization).id, authorization)
 
+    /** Resolves a legacy URL through the stored archive mapping. */
     @GetMapping("/legacy-resolve")
     fun resolve(@RequestParam url: String): LegacyResolution = mappings.resolve(url)
 }

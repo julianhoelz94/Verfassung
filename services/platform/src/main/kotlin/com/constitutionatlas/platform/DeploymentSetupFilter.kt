@@ -12,6 +12,11 @@ class DeploymentSetupFilter(
     private val identity: RestClient,
     private val identityClient: IdentityClient,
 ) : OncePerRequestFilter() {
+    /**
+     * Lets health probes through and checks setup admission for other requests. Denied requests receive
+     * 403 and an unavailable setup check receives 503. Exceptions from admitted handlers propagate
+     * normally.
+     */
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
         if (request.requestURI in HEALTH_PATHS) {
             chain.doFilter(request, response)
@@ -36,6 +41,10 @@ class DeploymentSetupFilter(
         chain.doFilter(request, response)
     }
 
+    /**
+     * Checks the deployment flag and the limited public or administrator legal-page access allowed during
+     * setup.
+     */
     private fun mayProceed(request: HttpServletRequest): Boolean {
         if (identity.get().uri("/setup/status").retrieve().body(SetupStatus::class.java)?.completed == true) {
             return true
@@ -47,6 +56,7 @@ class DeploymentSetupFilter(
         return "admin" in actor.roles && actor.scopes.isEmpty()
     }
 
+    /** Writes the non-cacheable setup-required JSON response with the supplied HTTP status. */
     private fun reject(response: HttpServletResponse, status: Int) {
         response.status = status
         response.contentType = "application/json"

@@ -33,6 +33,7 @@ internal class SettingsImpactRules(private val version: UUID, proposed: List<Out
         entries(node, level, logical)
     }
 
+    /** A required field must contain nonblank text. A field with policy `none` must be empty. */
     private fun violatesPolicy(policy: String?, value: String): Boolean = when (policy) {
         "required" -> value.isBlank()
         "none" -> value.isNotEmpty()

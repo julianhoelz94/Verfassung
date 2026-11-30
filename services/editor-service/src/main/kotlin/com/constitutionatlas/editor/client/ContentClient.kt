@@ -51,9 +51,12 @@ data class NodeWritePayload(
 )
 
 interface ContentClient {
+    /** Reads the article trees belonging to a source version. */
     fun listArticles(versionId: UUID): List<ContentTreeArticle>
 
+    /** Replaces a version's article collection with the supplied trees. */
     fun replaceArticles(versionId: UUID, articles: List<ArticleWritePayload>)
 
+    /** Writes the title and body of an existing article. */
     fun updateArticle(articleId: UUID, title: String, body: String)
 }

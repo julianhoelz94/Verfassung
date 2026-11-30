@@ -25,6 +25,10 @@ class AmendmentController(
     private val diffReview: AmendmentDiffReviewService,
     private val writeAccess: WriteAccess,
 ) {
+    /**
+     * Lists published amendments by default. Staff can use `status=all` to include drafts and withdrawn
+     * records. A quote-review filter also includes all states unless staff request `status=published`.
+     */
     @GetMapping("/constitutions/{constitutionId}/amendments")
     fun listForConstitution(
         @PathVariable constitutionId: UUID,
@@ -56,6 +60,7 @@ class AmendmentController(
         return amendmentService.listStaffForConstitution(constitutionId)
     }
 
+    /** Returns the staff view when authorized and the published revision for public readers. */
     @GetMapping("/amendments/{id}")
     fun getAmendment(
         @PathVariable id: UUID,
@@ -67,6 +72,7 @@ class AmendmentController(
         return amendmentService.getPublishedAmendment(id)
     }
 
+    /** Returns an amendment's revision history after checking staff access. */
     @GetMapping("/amendments/{id}/revisions")
     fun listRevisions(
         @PathVariable id: UUID,
@@ -76,6 +82,10 @@ class AmendmentController(
         return amendmentService.listRevisions(id)
     }
 
+    /**
+     * Returns ancestor IDs from oldest to newest, ending at the requested revision. Public callers may
+     * request only the currently published revision.
+     */
     @GetMapping("/amendments/{id}/revisions/{revisionId}/ancestry")
     fun revisionAncestry(
         @PathVariable id: UUID,
@@ -97,30 +107,35 @@ class AmendmentController(
         return ancestry.asReversed()
     }
 
+    /** Refreshes the pinned comparison and returns its candidate decisions to amendment staff. */
     @GetMapping("/amendments/{id}/diff-review")
     fun diffReview(@PathVariable id: UUID, @RequestHeader(value = "Authorization", required = false) authorization: String?): AmendmentDiffReviewState {
         writeAccess.requireStaffAmendment(authorization)
         return diffReview.refresh(id)
     }
 
+    /** Saves a staff member's diff decision and passes their review privileges to the decision validator. */
     @PostMapping("/amendments/{id}/diff-review/decisions")
     fun decide(@PathVariable id: UUID, @RequestHeader(value = "Authorization", required = false) authorization: String?, @RequestBody request: AmendmentDiffDecisionWrite): AmendmentDiffReviewState {
         val actor = writeAccess.requireStaffAmendment(authorization)
         return diffReview.decide(id, request, "reviewer" in actor.roles || "publisher" in actor.roles || "admin" in actor.roles)
     }
 
+    /** Lists published amendments targeting this version, optionally restricting the source version. */
     @GetMapping("/versions/{versionId}/amendments")
     fun listForVersion(
         @PathVariable versionId: UUID,
         @RequestParam(required = false) sourceVersionId: UUID?,
     ): List<AmendmentDto> = amendmentService.listForVersion(versionId, sourceVersionId)
 
+    /** Returns published changes to the numbered article within the specified constitution. */
     @GetMapping("/amendments")
     fun listForArticle(
         @RequestParam constitutionId: UUID,
         @RequestParam articleNumber: String,
     ): List<AmendmentDto> = amendmentService.listForArticle(constitutionId, articleNumber)
 
+    /** Creates a draft for the authenticated writer or returns the reserved revision for a matching retry. */
     @PostMapping("/constitutions/{constitutionId}/amendments")
     @ResponseStatus(HttpStatus.CREATED)
     fun createAmendment(
@@ -132,6 +147,7 @@ class AmendmentController(
         return amendmentService.createAmendment(constitutionId, request, actor)
     }
 
+    /** Rechecks the constitution's published amendments against the requested legal version's current tip. */
     @PostMapping("/constitutions/{constitutionId}/amendments/refresh-review-status")
     fun refreshReviewStatus(
         @PathVariable constitutionId: UUID,
@@ -142,6 +158,7 @@ class AmendmentController(
         return amendmentService.refreshReviewStatus(constitutionId, request.legalVersionId)
     }
 
+    /** Appends the draft writer's proposed revision to the existing amendment. */
     @PostMapping("/amendments/{id}/revisions")
     fun appendRevision(
         @PathVariable id: UUID,
@@ -152,6 +169,7 @@ class AmendmentController(
         return amendmentService.appendRevision(id, request, actor)
     }
 
+    /** Publishes the amendment's revision after checking publisher access. */
     @PostMapping("/amendments/{id}/publish")
     fun publishAmendment(
         @PathVariable id: UUID,
@@ -161,6 +179,10 @@ class AmendmentController(
         return amendmentService.publishAmendment(id)
     }
 
+    /**
+     * Copies the last published amendment revision, updates its quote references to the current tips
+     * and publishes the confirmed revision.
+     */
     @PostMapping("/amendments/{id}/confirm-quotes")
     fun confirmQuotes(
         @PathVariable id: UUID,
@@ -170,6 +192,7 @@ class AmendmentController(
         return amendmentService.confirmQuotes(id, actor)
     }
 
+    /** Withdraws the amendment from public listings after checking publisher access. */
     @PostMapping("/amendments/{id}/withdraw")
     fun withdrawAmendment(
         @PathVariable id: UUID,
@@ -179,6 +202,7 @@ class AmendmentController(
         return amendmentService.withdrawAmendment(id)
     }
 
+    /** Appends a revision linking a draft or published amendment to the requested target snapshot. */
     @PostMapping("/amendments/{id}/link-target")
     fun linkTarget(
         @PathVariable id: UUID,
@@ -189,6 +213,7 @@ class AmendmentController(
         return amendmentService.linkTarget(id, request, actor)
     }
 
+    /** Compares two versions and returns suggested amendment changes to an authorized writer. */
     @PostMapping("/amendments/suggest")
     fun suggest(
         @RequestHeader(value = "Authorization", required = false) authorization: String?,

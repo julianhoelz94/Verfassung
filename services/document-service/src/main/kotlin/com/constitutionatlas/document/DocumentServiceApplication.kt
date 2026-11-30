@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RestController
 @SpringBootApplication
 class DocumentServiceApplication
 
+/** Starts the document service with the supplied Spring Boot arguments. */
 fun main(args: Array<String>) {
     runApplication<DocumentServiceApplication>(*args)
 }
@@ -16,6 +17,7 @@ fun main(args: Array<String>) {
 @RestController
 @RequestMapping("/internal")
 class InternalController {
+    /** Returns the service identity and status for the internal ping endpoint. */
     @GetMapping("/ping")
     fun ping(): Map<String, String> = mapOf("service" to "document-service", "status" to "ok")
 }

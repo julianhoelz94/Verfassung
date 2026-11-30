@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController
 )
 class IdentityServiceApplication
 
+/** Starts the identity service with its session, login, MFA and seed configuration. */
 fun main(args: Array<String>) {
     runApplication<IdentityServiceApplication>(*args)
 }
@@ -29,6 +30,7 @@ fun main(args: Array<String>) {
 @RestController
 @RequestMapping("/internal")
 class InternalController {
+    /** Returns the service identifier and its internal liveness response. */
     @GetMapping("/ping")
     fun ping(): Map<String, String> = mapOf("service" to "identity-service", "status" to "ok")
 }

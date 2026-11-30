@@ -10,7 +10,10 @@ import java.util.UUID
 
 /** Shared final-tree invariants used by replay, preparation, and publication readiness. */
 internal object DraftReplayValidation {
-    /** Complete-document marker checks retain separate reference-identity and cardinality phases. */
+    /**
+     * Checks inline reference identities across all roots and requires at least one marker for every note.
+     * Multiple markers can point to the same footnote body.
+     */
     fun requireFootnoteMarkers(roots: List<DraftNode>) {
         val notes = mutableListOf<OrderedContentPosition>()
         val references = mutableListOf<OrderedInlineReference>()
@@ -29,7 +32,11 @@ internal object DraftReplayValidation {
         OrderedContentRules.requireValid(OrderedContentRules.referenceIdentityErrors(notes) + OrderedContentRules.footnoteMarkerErrors(notes, references))
     }
 
-    /** Validates the final batch tree: structure first, then endnote order and rich text payloads. */
+    /**
+     * Validates structure before checking each entry's rich content against the complete tree.
+     * When [enforceEndnotes] is true, it also checks the position of endnotes and the existence of unit
+     * reference targets. Anchors and footnote targets are checked in either mode.
+     */
     fun validate(roots: List<DraftNode>, settings: DraftSettings, enforceEndnotes: Boolean = true) {
         val ids = validateStructure(roots, settings)
         val positions = mutableListOf<OrderedContentPosition>()
@@ -62,6 +69,10 @@ internal object DraftReplayValidation {
         }
     }
 
+    /**
+     * Checks node depth, identity uniqueness and outline constraints across all roots. Returns the set of
+     * node and text identities for validating references and annotations.
+     */
     private fun validateStructure(roots: List<DraftNode>, settings: DraftSettings): Set<UUID> {
         val ids = mutableSetOf<UUID>()
         val levels = settings.outline.kinds

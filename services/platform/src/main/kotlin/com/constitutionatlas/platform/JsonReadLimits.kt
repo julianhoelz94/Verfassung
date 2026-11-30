@@ -9,6 +9,7 @@ import tools.jackson.core.json.JsonFactoryBuilder
  * explicitly; multipart uploads keep their separate streaming and size constraints.
  */
 class JsonReadLimits : JsonFactoryBuilderCustomizer {
+    /** Applies shared nesting, document, string, and field-name limits to Jackson's streaming reader. */
     override fun customize(jsonFactoryBuilder: JsonFactoryBuilder) {
         jsonFactoryBuilder.streamReadConstraints(CONSTRAINTS)
     }

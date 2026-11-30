@@ -10,6 +10,7 @@ import java.util.UUID
 
 @Repository
 class DocumentFileRepository(private val jdbc: JdbcTemplate) {
+    /** Lists attachment metadata and primary flags in the revision's stored order. */
     fun attachments(revisionId: UUID): List<DocumentAttachmentDto> =
         jdbc.query(
             """SELECT f.id, f.file_name, f.content_type, f.size_bytes, f.sha256, a.is_primary
@@ -19,6 +20,7 @@ class DocumentFileRepository(private val jdbc: JdbcTemplate) {
             revisionId,
         )
 
+    /** Returns the revision's primary attachment bytes, or null if there is no primary attachment. */
     fun primaryBytes(revisionId: UUID): ByteArray? =
         jdbc.query(
             """SELECT f.file_bytes FROM document_revision_attachments a
@@ -27,6 +29,7 @@ class DocumentFileRepository(private val jdbc: JdbcTemplate) {
             revisionId,
         ).firstOrNull()
 
+    /** Looks up metadata and bytes only when the file is attached to this revision. */
     fun file(revisionId: UUID, attachmentId: UUID): Pair<DocumentAttachmentDto, ByteArray>? =
         jdbc.query(
             """SELECT f.id, f.file_name, f.content_type, f.size_bytes, f.sha256, a.is_primary, f.file_bytes
@@ -37,6 +40,7 @@ class DocumentFileRepository(private val jdbc: JdbcTemplate) {
             attachmentId,
         ).firstOrNull()
 
+    /** Links the new revision to the same stored files in their original order, preserving the primary selection. */
     fun copy(sourceRevisionId: UUID, newRevisionId: UUID) {
         jdbc.update(
             """INSERT INTO document_revision_attachments (revision_id, file_id, position, is_primary)
@@ -70,6 +74,7 @@ class DocumentFileRepository(private val jdbc: JdbcTemplate) {
         }
     }
 
+    /** Appends the file unless already attached. The first attachment becomes primary. */
     fun add(revisionId: UUID, fileName: String, contentType: String, bytes: ByteArray) {
         val fileId = store(fileName, contentType, bytes)
         jdbc.update(
@@ -84,6 +89,7 @@ class DocumentFileRepository(private val jdbc: JdbcTemplate) {
         )
     }
 
+    /** Unlinks the file from this revision and promotes the first remaining attachment if necessary. */
     fun remove(revisionId: UUID, attachmentId: UUID) {
         jdbc.update("DELETE FROM document_revision_attachments WHERE revision_id = ? AND file_id = ?", revisionId, attachmentId)
         if (attachments(revisionId).none { it.primary }) {
@@ -96,13 +102,19 @@ class DocumentFileRepository(private val jdbc: JdbcTemplate) {
         }
     }
 
+    /** Clears the revision's current primary flag and sets it on the specified attachment. */
     fun setPrimary(revisionId: UUID, attachmentId: UUID) {
         jdbc.update("UPDATE document_revision_attachments SET is_primary = false WHERE revision_id = ?", revisionId)
         jdbc.update("UPDATE document_revision_attachments SET is_primary = true WHERE revision_id = ? AND file_id = ?", revisionId, attachmentId)
     }
 
+    /** Checks the file name, content type and bytes against the upload rules. */
     fun validate(fileName: String, contentType: String, bytes: ByteArray) = DocumentFileValidation.validate(fileName, contentType, bytes)
 
+    /**
+     * Stores validated bytes once per SHA-256 digest, trimmed file name and content type, and returns the shared
+     * file ID.
+     */
     private fun store(fileName: String, contentType: String, bytes: ByteArray): UUID {
         validate(fileName, contentType, bytes)
         val id = UUID.randomUUID()
@@ -128,6 +140,7 @@ class DocumentFileRepository(private val jdbc: JdbcTemplate) {
         )!!
     }
 
+    /** Maps one joined file and revision-link row to attachment metadata. */
     private fun attachment(rs: ResultSet): DocumentAttachmentDto =
         DocumentAttachmentDto(
             rs.getObject("id", UUID::class.java),

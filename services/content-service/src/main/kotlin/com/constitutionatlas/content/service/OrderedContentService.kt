@@ -44,6 +44,10 @@ class OrderedContentService(
         return snapshot
     }
 
+    /**
+     * Loads the ordered snapshot, refreshing its legacy projection first and binding missing settings from
+     * Catalog when available.
+     */
     @Transactional
     fun get(version: UUID): OrderedSnapshot {
         if (!repository.exists(version) && catalog.getVersion(version) == null) throw NotFoundException("Unknown version '$version'")
@@ -66,9 +70,15 @@ class OrderedContentService(
     fun save(version: UUID, request: OrderedSnapshotWrite): OrderedSnapshot =
         OrderedContentWrite(receipts, repository, catalog, mixedWritesEnabled, ::get, ::validate).save(version, request)
 
+    /**
+     * Returns an importable representation of the version that preserves entry order, logical IDs,
+     * revision ancestry and rich content.
+     */
     @Transactional
     fun export(version: UUID): com.constitutionatlas.content.api.OrderedContentExport {
         val snapshot = get(version)
+
+        /** Converts one exported subtree to write-shaped entries with the recorded predecessor of each revision. */
         fun nodeWrite(node: OrderedNode): OrderedNodeWrite = OrderedNodeWrite(
             logicalId = node.logicalId,
             predecessorRevisionId = repository.revisionPredecessor(node.revisionId, false),
@@ -84,6 +94,10 @@ class OrderedContentService(
         return com.constitutionatlas.content.api.OrderedContentExport(version, snapshot.settingsRevisionId, snapshot.roots.map(::nodeWrite))
     }
 
+    /**
+     * Reads the snapshot sealed for this attempt and version. A missing or mismatched receipt is hidden,
+     * and a changed generation is rejected.
+     */
     @Transactional
     fun publishReceipt(version: UUID, attempt: UUID): OrderedSnapshot {
         val receipt = receipts.find(attempt) ?: throw NotFoundException("No complete successor roots")
@@ -97,14 +111,24 @@ class OrderedContentService(
     /** Validates a complete resolved snapshot without changing hierarchy or rich-error precedence. */
     fun validate(roots: List<OrderedNode>, settings: StructuralSettings) = OrderedSnapshotValidation(settings).validate(roots)
 
+    /**
+     * Resolves a logical node or text ID within a version and returns its pinned reader link, wording and
+     * ancestry. An identity outside the requested snapshot is rejected.
+     */
     @Transactional
     fun resolve(version: UUID, logical: UUID): ResolvedContent {
         val metadata = catalog.getVersion(version) ?: throw NotFoundException("Version '$version' not found")
         val constitutionId = metadata.constitutionId ?: throw NotFoundException("Version '$version' not found")
+
+        /** Builds a version-pinned reader URL using the Catalog jurisdiction and occurrence identity. */
         fun link(occurrence: UUID): String = readerPassageHref(metadata.countryCode, metadata.jurisdictionId, version, occurrence)
             ?: throw CatalogUnavailableException("Catalog did not supply a reader location")
         val snapshot = get(version)
+
+        /** Joins the node's kind, literal label and title for its reader breadcrumb. */
         fun label(node: OrderedNode): String = listOfNotNull(node.kind, node.label, node.title).joinToString(" ")
+
+        /** Searches the subtree for a logical ID while carrying its root occurrence, ancestor IDs and labels. */
         fun walk(node: OrderedNode, path: List<UUID>, pathLabels: List<String>, root: UUID, rootLabel: String?): ResolvedContent? {
             if (node.logicalId == logical) return ResolvedContent(version, constitutionId, logical, node.revisionId, node.occurrenceId, root, path.lastOrNull(), path, pathLabels + label(node), node.kind, rootLabel, plainText(node), link(node.occurrenceId))
             node.content.forEach { entry ->
@@ -116,7 +140,9 @@ class OrderedContentService(
         return snapshot.roots.firstNotNullOfOrNull { walk(it, emptyList(), emptyList(), it.occurrenceId, it.label) } ?: throw NotFoundException("Unit '$logical' is not in version '$version'")
     }
 
+    /** Flattens ordered content using the shared rules for authored spacing and child boundaries. */
     fun plainText(node: OrderedNode): String = com.constitutionatlas.platform.OrderedContentText.entries(node.content)
 
+    /** Rejects a stale content or publication pin with HTTP 409. */
     private fun stale(message: String): Nothing = throw ResponseStatusException(HttpStatus.CONFLICT, message)
 }

@@ -9,6 +9,7 @@ import java.util.UUID
 
 @Repository
 class ProvisionLifecycleRepository(private val jdbc: JdbcTemplate) {
+    /** Lists a constitution's provision-level events in date and creation order. */
     fun events(constitutionId: UUID): List<ProvisionLifecycleEvent> =
         jdbc.query(
             """
@@ -21,6 +22,7 @@ class ProvisionLifecycleRepository(private val jdbc: JdbcTemplate) {
             constitutionId,
         )
 
+    /** Lists provision events for all constitutions linked to the given country code. */
     fun countryEvents(isoCode: String): List<ProvisionLifecycleEvent> =
         jdbc.query(
             """
@@ -35,6 +37,7 @@ class ProvisionLifecycleRepository(private val jdbc: JdbcTemplate) {
             isoCode.uppercase(),
         )
 
+    /** Stores an authored provision event with its source version and affected logical unit IDs. */
     fun insert(constitutionId: UUID, request: com.constitutionatlas.catalog.api.CreateProvisionLifecycleEvent, actorId: UUID): ProvisionLifecycleEvent {
         val id = UUID.randomUUID()
         jdbc.update(
@@ -65,6 +68,7 @@ class ProvisionLifecycleRepository(private val jdbc: JdbcTemplate) {
         )
     }
 
+    /** Converts an event row and PostgreSQL UUID array into the provision timeline entry. */
     private fun map(rs: ResultSet): ProvisionLifecycleEvent =
         ProvisionLifecycleEvent(
             rs.getObject("id", UUID::class.java),

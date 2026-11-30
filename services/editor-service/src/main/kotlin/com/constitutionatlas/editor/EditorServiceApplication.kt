@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController
 @EnableScheduling
 class EditorServiceApplication
 
+/** Starts the editor API and its scheduled outbox publishers. */
 fun main(args: Array<String>) {
     runApplication<EditorServiceApplication>(*args)
 }
@@ -21,6 +22,7 @@ fun main(args: Array<String>) {
 @RestController
 @RequestMapping("/internal")
 class InternalController {
+    /** Returns the editor service identity and its liveness status. */
     @GetMapping("/ping")
     fun ping(): Map<String, String> = mapOf("service" to "editor-service", "status" to "ok")
 }

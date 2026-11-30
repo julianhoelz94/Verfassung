@@ -26,6 +26,10 @@ class ImportPublicationDelivery(
     private val audit = timedRestClientBuilder(auditUrl, Duration.ofSeconds(60)).build()
     private val search = timedRestClientBuilder(searchUrl, Duration.ofSeconds(60)).build()
 
+    /**
+     * Delivers locked audit/search events, retaining unconfigured events and scheduling retries for downstream
+     * failures before continuing the batch.
+     */
     @Scheduled(initialDelay = 30_000, fixedDelay = 30_000)
     @Transactional
     fun deliverPending() {
@@ -57,5 +61,6 @@ class ImportPublicationDelivery(
         }
     }
 
+    /** Adds the Bearer prefix only when the configured credential does not already contain it. */
     private fun bearer(value: String): String = if (value.startsWith("Bearer ")) value else "Bearer $value"
 }

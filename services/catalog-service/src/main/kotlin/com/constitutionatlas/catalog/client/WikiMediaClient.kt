@@ -11,9 +11,12 @@ import tools.jackson.databind.JsonNode
 import java.util.UUID
 
 interface WikiMedia {
+    /** Requires exact citation pins for the Wiki revision. The default implementation supports pages without citations. */
     fun requirePinnedCitations(targetType: String, targetId: UUID, revisionId: UUID, citations: List<WikiCitation>, authorization: String?) {
         require(citations.isEmpty()) { "Document citations are unavailable" }
     }
+
+    /** Requires each image to be attached at its specified document revision to this Wiki revision. */
     fun requirePinnedImages(targetType: String, targetId: UUID, revisionId: UUID, images: List<WikiImage>, authorization: String?)
 }
 
@@ -23,6 +26,7 @@ class WikiMediaClient(
 ) : WikiMedia {
     private val documents = timedRestClient(documentUrl)
 
+    /** Matches each citation's document ID and revision against the links scoped to the Wiki draft. */
     override fun requirePinnedCitations(targetType: String, targetId: UUID, revisionId: UUID, citations: List<WikiCitation>, authorization: String?) {
         if (citations.isEmpty()) return
         require(authorization != null) { "Authorization is required" }
@@ -36,6 +40,7 @@ class WikiMediaClient(
         }
     }
 
+    /** Requires a scoped link to each pinned revision, a file name, and a supported image media type. */
     override fun requirePinnedImages(targetType: String, targetId: UUID, revisionId: UUID, images: List<WikiImage>, authorization: String?) {
         if (images.isEmpty()) return
         require(authorization != null) { "Authorization is required" }

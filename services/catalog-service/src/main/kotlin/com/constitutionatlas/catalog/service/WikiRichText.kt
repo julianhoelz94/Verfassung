@@ -12,6 +12,10 @@ object WikiRichText {
     private val colors = setOf("#25332f", "#355a47", "#345b78", "#824b45", "#795719", "#66517d")
     private val uuid = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
+    /**
+     * Validates a bounded rich document and its inline citation pins, returning its plain-text mirror. An absent
+     * document yields null.
+     */
     fun body(document: JsonNode?, citations: List<WikiCitation>): String? {
         if (document == null || document.isNull) return null
         require(document.toString().length <= 200000) { "Wiki document is too large" }
@@ -25,6 +29,10 @@ object WikiRichText {
         private var nodes = 0
         private val ids = mutableSetOf<String>()
 
+        /**
+         * Checks the node against its parent and the remaining depth and node limits, then renders its text and
+         * descendants.
+         */
         fun node(value: JsonNode, parent: String, depth: Int): String {
             require(++nodes <= 5000 && depth <= 12) { "Wiki document is too complex" }
             fields(value, setOf("type", "attrs", "text", "marks", "content"))
@@ -49,6 +57,7 @@ object WikiRichText {
             }
         }
 
+        /** Returns a nonempty text leaf after checking its optional, distinct formatting marks. */
         private fun text(value: JsonNode): String {
             require(value.path("text").isTextual && value.path("text").scalarText().isNotEmpty() && !value.has("content") && !value.has("attrs")) { "Invalid Wiki text" }
             if (value.has("marks")) {
@@ -59,6 +68,7 @@ object WikiRichText {
             return value.path("text").scalarText()
         }
 
+        /** Validates attributes for this node type and returns the heading level or ordered-list start when relevant. */
         private fun attributes(value: JsonNode, type: String): Int {
             if (type == "citation") {
                 citation(value.path("attrs"))
@@ -74,6 +84,7 @@ object WikiRichText {
             return 0
         }
 
+        /** Checks the inline citation ID for uniqueness and requires its document revision to match the page manifest. */
         private fun citation(attrs: JsonNode) {
             fields(attrs, setOf("reference"))
             val reference = attrs.path("reference")
@@ -88,6 +99,7 @@ object WikiRichText {
         }
     }
 
+    /** Returns the node types admitted directly below this parent in the Wiki grammar. */
     private fun allowed(parent: String): Set<String> = when (parent) {
         "" -> setOf("doc")
         "doc", "blockquote", "list_item" -> blocks
@@ -96,6 +108,7 @@ object WikiRichText {
         else -> emptySet()
     }
 
+    /** Reads the child array and checks required contents, including the leading paragraph of a list item. */
     private fun children(value: JsonNode, type: String): List<JsonNode> {
         val children = value.get("content")
         require(children == null || children.isArray) { "Invalid Wiki content" }
@@ -105,6 +118,7 @@ object WikiRichText {
         return items
     }
 
+    /** Validates a formatting mark and restricts text-color values to the Wiki palette. */
     private fun mark(value: JsonNode) {
         fields(value, setOf("type", "attrs"))
         val type = value.path("type").scalarText()
@@ -114,10 +128,12 @@ object WikiRichText {
         require(value.path("attrs").path("color").scalarText() in colors) { "Invalid Wiki text color" }
     }
 
+    /** Requires an object with only the permitted field names. */
     private fun fields(value: JsonNode, allowed: Set<String>) {
         require(value.isObject && value.propertyNames().all { it in allowed }) { "Invalid or unknown Wiki document field" }
     }
 
+    /** Reads an integral JSON value within the inclusive bounds and the range of an Int. */
     private fun integer(value: JsonNode, min: Int, max: Int): Int {
         require(value.isIntegralNumber && value.canConvertToInt() && value.asInt(0) in min..max) { "Invalid Wiki integer" }
         return value.asInt(0)

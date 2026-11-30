@@ -24,6 +24,7 @@ class BibtexService(
 ) {
     private val parser = BibtexParser()
 
+    /** Parses entries, reports potential duplicates and warns about import issues before any records are written. */
     fun preview(request: BibtexPreviewRequest): BibtexPreviewDto {
         request.folderId?.let(library::folder)
         val parsed = parser.parse(request.content)
@@ -44,6 +45,7 @@ class BibtexService(
         )
     }
 
+    /** Applies the reviewed decisions transactionally and replays matching requests using an actor-scoped receipt. */
     @Transactional
     fun importEntries(request: BibtexImportRequest, actor: Actor): BibtexImportDto {
         require(request.operationId.matches(Regex("[A-Za-z0-9_-]{1,128}"))) { "A valid import operation ID is required" }
@@ -101,6 +103,7 @@ class BibtexService(
         return result
     }
 
+    /** Loads the export selection and verifies that explicitly selected documents belong to the requested folder. */
     fun exportDocuments(folderId: UUID?, documentIds: Set<UUID>?): List<DocumentDto> {
         val folder = folderId?.let(library::folder)
         if (documentIds == null) return library.all(folderId)
@@ -112,6 +115,7 @@ class BibtexService(
         return records
     }
 
+    /** Matches candidate records by normalized DOI, ISBN, or title and issue date. */
     private fun duplicate(record: BibtexCodec.Record, candidate: DocumentDto): Boolean {
         val bibliography = candidate.revision.bibliography
         val doi = normalizedDoi(record.bibliography.doi)
@@ -124,6 +128,9 @@ class BibtexService(
             record.bibliography.issued == bibliography.issued
     }
 
+    /** Produces a lowercase DOI for comparison after stripping common prefixes. */
     private fun normalizedDoi(value: String?): String? = value?.trim()?.lowercase()?.removePrefix("https://doi.org/")?.removePrefix("http://doi.org/")?.removePrefix("doi:")?.takeIf(String::isNotBlank)
+
+    /** Removes separators and folds ISBN letters to uppercase for duplicate matching. */
     private fun normalizedIsbn(value: String?): String? = value?.filter(Char::isLetterOrDigit)?.uppercase()?.takeIf(String::isNotBlank)
 }

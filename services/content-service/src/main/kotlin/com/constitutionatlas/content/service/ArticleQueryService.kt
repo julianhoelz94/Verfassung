@@ -26,6 +26,10 @@ class ArticleQueryService(
     private val orderedRepository: OrderedContentRepository,
     private val receipts: com.constitutionatlas.content.repo.OrderedPublishReceiptRepository,
 ) {
+    /**
+     * Lists root articles from the authoritative ordered snapshot or the legacy tree. Including the body
+     * also loads the compatibility child tree.
+     */
     fun listByVersion(
         versionId: UUID,
         offset: Int = 0,
@@ -44,6 +48,7 @@ class ArticleQueryService(
         return items.map { attachChildren(it) }
     }
 
+    /** Returns a page of ordered root summaries and the total root count before pagination. */
     fun listUnits(version: UUID, offset: Int, limit: Int, includeBody: Boolean): Pair<List<ArticleSummary>, Int> {
         val roots = ordered.get(version).roots
         val legacyIdentity = !orderedRepository.canonical(version)
@@ -52,6 +57,10 @@ class ArticleQueryService(
         } to roots.size
     }
 
+    /**
+     * Locates a root occurrence within a version and returns its ordered content, lineage and
+     * compatibility fields. An occurrence outside the snapshot is rejected.
+     */
     fun getUnit(version: UUID, id: UUID): ArticleDetail {
         val roots = ordered.get(version).roots
         val index = roots.indexOfFirst { it.occurrenceId == id }
@@ -63,8 +72,10 @@ class ArticleQueryService(
         )
     }
 
+    /** Counts ordered roots for canonical snapshots and stored legacy roots otherwise. */
     fun countByVersion(versionId: UUID): Int = if (orderedRepository.canonical(versionId)) ordered.get(versionId).roots.size else articleRepository.countByVersion(versionId)
 
+    /** Resolves a canonical root occurrence or loads the legacy article and its child tree. */
     fun getById(id: UUID): ArticleDetail {
         orderedRepository.occurrenceVersion(id)?.let { version ->
             if (orderedRepository.canonical(version)) {
@@ -75,6 +86,10 @@ class ArticleQueryService(
         return attachChildren(article)
     }
 
+    /**
+     * Replaces all roots in a writable legacy version in one transaction. It checks that article numbers,
+     * positions and supplied node IDs are unique before replacing the trees.
+     */
     @Transactional
     fun replaceForVersion(versionId: UUID, articles: List<ArticleWrite>): List<ArticleSummary> {
         publicationGuard.requireWritable(versionId)
@@ -117,6 +132,10 @@ class ArticleQueryService(
         return listByVersion(versionId)
     }
 
+    /**
+     * Updates the article title and wording on a writable legacy version. Matching the projected child
+     * text preserves the tree, while different wording replaces the children with a body.
+     */
     @Transactional
     fun updateText(id: UUID, title: String, body: String): ArticleDetail {
         if (title.isBlank()) {
@@ -142,6 +161,7 @@ class ArticleQueryService(
         return getById(id)
     }
 
+    /** Trims a legacy node's title and permits clearing it only on a non-root node. */
     @Transactional
     fun updateNodeTitle(id: UUID, title: String?): ContentNodeDto {
         if (!articleRepository.nodeExists(id)) {
@@ -163,6 +183,10 @@ class ArticleQueryService(
         return articleRepository.findNode(id) ?: throw NotFoundException("Unknown node '$id'")
     }
 
+    /**
+     * Absorbs disallowed kinds deepest first in a writable legacy version. A disallowed root takes the
+     * first retained kind, and the return value counts processed nodes.
+     */
     @Transactional
     fun restructure(versionId: UUID, keepKinds: List<String>): Int {
         val kinds = keepKinds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -184,12 +208,14 @@ class ArticleQueryService(
         return absorbed
     }
 
+    /** Locks the snapshot and rejects legacy writes to sealed or canonical ordered content. */
     private fun requireLegacy(version: UUID) {
         orderedRepository.lock(version)
         if (receipts.forVersion(version) != null) throw ResponseStatusException(HttpStatus.CONFLICT, "Approved snapshot is sealed for publication")
         if (orderedRepository.canonical(version)) throw ResponseStatusException(HttpStatus.CONFLICT, "Use ordered content writes; legacy writes cannot preserve revision identity and mixed order")
     }
 
+    /** Projects an ordered root into the article listing, including its body and compatibility children on request. */
     private fun summary(root: OrderedNode, version: UUID, sortOrder: Int, includeBody: Boolean, legacyIdentity: Boolean? = null): ArticleSummary =
         ArticleSummary(
             root.occurrenceId, version, root.label.orEmpty(), root.title.orEmpty(), sortOrder,
@@ -200,9 +226,11 @@ class ArticleQueryService(
             kind = root.kind, legacyIdentity = legacyIdentity, lineage = root.lineage,
         )
 
+    /** Projects only child entries into the legacy tree, numbering them in authored order. */
     private fun compatibilityChildren(node: OrderedNode): List<ContentNodeDto> =
         node.content.mapNotNull { it.node }.mapIndexed { index, child -> compatibilityNode(child, index + 1) }
 
+    /** Builds the legacy view of a structural node while preserving its ordered content and logical identity. */
     private fun compatibilityNode(node: OrderedNode, sortOrder: Int): ContentNodeDto =
         ContentNodeDto(
             node.occurrenceId, node.kind, node.label, node.label, node.title,
@@ -210,6 +238,7 @@ class ArticleQueryService(
             compatibilityChildren(node), predecessorId = orderedRepository.occurrencePredecessor(node.occurrenceId), content = node.content, logicalId = node.logicalId, revisionId = node.revisionId, lineage = node.lineage,
         )
 
+    /** Recursively inserts legacy children at their declared sibling positions, generating missing IDs. */
     private fun insertWriteNode(versionId: UUID, parentId: UUID, node: NodeWrite, sortOrder: Int) {
         val id = node.id ?: UUID.randomUUID()
         articleRepository.insertNode(
@@ -231,8 +260,11 @@ class ArticleQueryService(
         }
     }
 
+    /** Collects explicitly supplied article and descendant IDs for duplicate detection before replacement. */
     private fun assignedIds(articles: List<ArticleWrite>): List<UUID> {
         val ids = mutableListOf<UUID>()
+
+        /** Collects the supplied IDs from a proposed legacy subtree. */
         fun walk(node: NodeWrite) {
             node.id?.let { ids += it }
             node.children.forEach(::walk)
@@ -244,6 +276,7 @@ class ArticleQueryService(
         return ids
     }
 
+    /** Selects the deepest disallowed node, breaking ties by sort order and then ID. */
     private fun nextVictim(removed: List<ContentNodeRecord>, depths: Map<UUID, Int>): ContentNodeRecord {
         val maxDepth = removed.maxOf { depths[it.id] ?: 0 }
         return removed
@@ -252,9 +285,12 @@ class ArticleQueryService(
             .first()
     }
 
+    /** Computes each stored node's depth from the version's parent map. */
     private fun nodeDepths(versionId: UUID): Map<UUID, Int> {
         val parents = articleRepository.parentMap(versionId)
         val memo = mutableMapOf<UUID, Int>()
+
+        /** Memoizes the distance from this node to its root. */
         fun depth(id: UUID): Int {
             memo[id]?.let { return it }
             val parent = parents[id] ?: return 0.also { memo[id] = 0 }
@@ -266,6 +302,7 @@ class ArticleQueryService(
         return memo
     }
 
+    /** Retypes a root or folds a non-root node's body and children into its parent before deleting it. */
     private fun absorb(node: ContentNodeRecord, fallbackRootKind: String) {
         val parentId = node.parentId
         if (parentId == null) {
@@ -284,16 +321,19 @@ class ArticleQueryService(
         articleRepository.deleteNode(node.id)
     }
 
+    /** Adds the legacy child tree and projected wording to the article summary. */
     private fun attachChildren(item: ArticleSummary): ArticleSummary {
         val children = articleRepository.listChildren(item.id)
         return item.copy(body = projectedBody(item.body, children), children = children)
     }
 
+    /** Adds the child tree and projected wording to the article detail, defaulting missing text to empty. */
     private fun attachChildren(article: ArticleDetail): ArticleDetail {
         val children = articleRepository.listChildren(article.id)
         return article.copy(body = projectedBody(article.body, children).orEmpty(), children = children)
     }
 
+    /** Uses flattened child wording when there are children, otherwise the stored body. */
     private fun projectedBody(stored: String?, children: List<ContentNodeDto>): String? =
         if (children.isNotEmpty()) ContentTrees.flattenText(children) else stored
 }

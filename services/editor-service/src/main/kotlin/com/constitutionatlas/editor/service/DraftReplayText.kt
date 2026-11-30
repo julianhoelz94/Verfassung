@@ -6,7 +6,11 @@ import com.constitutionatlas.platform.OrderedTextMark
 
 /** Text operations preserve exact characters, UTF-16 spans, separators and reference identity. */
 internal object DraftReplayText {
-    /** An absent format changes wording only; an explicit format replaces the full rich payload. */
+    /**
+     * Replaces the target entry's wording and stamps it with the operation ID.
+     * Omitting the format preserves its rich content. An explicit format replaces the rich fields and
+     * retains the entry's leading line breaks unless the operation supplies new ones.
+     */
     fun replace(step: DraftReplayStep) {
         val operation = step.operation
         step.targetText { entry ->
@@ -30,7 +34,11 @@ internal object DraftReplayText {
         }
     }
 
-    /** Requires exact concatenation and unsliced references, retaining first-part leading separators. */
+    /**
+     * Replaces one plain entry with at least two parts whose concatenated text equals the original.
+     * Marks are clipped to each part, and splits through inline references are rejected. The first part
+     * inherits the original leading separator. The new logical IDs replace the original in anchors and links.
+     */
     fun split(step: DraftReplayStep) {
         step.targetText { entry ->
             require(step.operation.parts.size >= 2 && step.operation.parts.joinToString("") { it.text } == entry.text) { "Split must preserve exact text and provide at least two parts" }
@@ -46,7 +54,11 @@ internal object DraftReplayText {
         step.remapTargets(mapOf(step.operation.targetId to step.operation.parts.map { it.logicalId }))
     }
 
-    /** Combines adjacent plain entries, shifts spans, normalizes marks and remaps old identities. */
+    /**
+     * Combines distinct, adjacent plain entries into one new text identity. Their wording must concatenate
+     * exactly to the requested text. The merged entry keeps the first separator and shifts marks and
+     * references to their new offsets before redirecting links to the new identity.
+     */
     fun merge(step: DraftReplayStep) {
         require(step.operation.mergeIds.size >= 2 && step.operation.mergeIds.first() == step.operation.targetId && step.operation.mergeIds.distinct().size == step.operation.mergeIds.size) { "Merge requires distinct adjacent text identities" }
         var merged = false

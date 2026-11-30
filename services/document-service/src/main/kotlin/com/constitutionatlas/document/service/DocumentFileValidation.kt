@@ -7,6 +7,7 @@ import java.util.zip.ZipInputStream
 
 /** Validate the declared type before bytes enter the immutable file store. */
 internal object DocumentFileValidation {
+    /** Checks the upload name, byte limits and content against its declared media type. */
     fun validate(fileName: String, contentType: String, bytes: ByteArray) {
         require(fileName.isNotBlank() && fileName.length <= 255 && fileName.none { it.code < 32 || it.code == 127 }) { "Invalid file name" }
         require(bytes.isNotEmpty() && bytes.size <= 20 * 1024 * 1024) { "File must be between 1 byte and 20 MB" }
@@ -20,6 +21,7 @@ internal object DocumentFileValidation {
         }
     }
 
+    /** Checks that uploaded text is valid UTF-8 and rejects embedded NUL bytes. */
     private fun validText(bytes: ByteArray): Boolean =
         bytes.none { it == 0.toByte() } &&
             runCatching {
@@ -40,6 +42,7 @@ internal object DocumentFileValidation {
         private var expanded = 0L
         var odfType: String? = null
 
+        /** Inspects archive entries and captures the ODF media type within the archive limits. */
         fun read(zip: ZipInputStream) {
             while (true) {
                 val entry = zip.nextEntry ?: break
@@ -51,6 +54,7 @@ internal object DocumentFileValidation {
             }
         }
 
+        /** Consumes one entry under the uncompressed byte budget, collecting text for a mimetype entry. */
         private fun readEntry(zip: ZipInputStream, isMime: Boolean): String {
             val buffer = ByteArray(8192)
             val mime = StringBuilder()
@@ -68,6 +72,7 @@ internal object DocumentFileValidation {
         }
     }
 
+    /** Checks office archive markers and, for ODF files, matches the embedded media type. */
     private fun validOffice(contentType: String, bytes: ByteArray): Boolean = runCatching {
         val archive = OfficeArchive()
         ZipInputStream(ByteArrayInputStream(bytes)).use(archive::read)

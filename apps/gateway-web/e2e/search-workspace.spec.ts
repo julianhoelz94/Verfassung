@@ -36,6 +36,7 @@ for (const locale of ['en', 'de']) for (const width of [320, 820, 1440]) {
       expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(900);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBeTruthy();
       await page.addScriptTag({ path: axePath });
+      await expect(page).toHaveTitle(/dignity/);
       const violations = await page.evaluate(async () => (await (window as unknown as { axe: { run(): Promise<{ violations: unknown[] }> } }).axe.run()).violations);
       expect(violations).toEqual([]);
       await page.screenshot({ path: info.outputPath('search-preview-' + locale + '-' + width + '.png'), fullPage: true, animations: 'disabled' });

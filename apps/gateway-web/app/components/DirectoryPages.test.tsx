@@ -115,3 +115,21 @@ it('shows incomplete passage history when a published snapshot cannot be loaded'
   expect(page.textContent).not.toContain('No changes were found');
   expect(page.textContent).not.toContain('No published events match these filters.');
 });
+
+it('compares unrecorded wording by published edition and keeps the comparison scoped to the footnote', async () => {
+  const next = { ...version, id: 'next', versionLabel: '1905', predecessorVersionId: version.id };
+  vi.mocked(getCountry).mockResolvedValue({ id: 'country', isoCode: 'DE', name: 'Germany', constitutions: [{ ...charter, versions: [version, next] }] });
+  vi.mocked(listSnapshotUnits).mockImplementation(async id => [{
+    id: 'root-' + id, logicalId: 'assembly', versionId: id, articleNumber: '1', title: 'Assembly', sortOrder: 1,
+    content: [{ type: 'text', logicalId: 'note', format: 'footnote', footnoteLabel: '1', text: id === version.id ? 'Original.' : 'Revised.' }],
+  }]);
+  const page = markup(await ConstitutionOverview({
+    params: Promise.resolve({code: 'DE', constitutionId: 'charter'}),
+    searchParams: Promise.resolve({passage: 'assembly', sourceVersion: version.id}),
+  }));
+  const note = page.querySelector<HTMLAnchorElement>('article h4 a')!;
+  expect(note.textContent).toBe('Footnote 1');
+  expect(new URL(note.href).searchParams.get('passage')).toBe('note');
+  expect(page.querySelector('article dl')?.textContent).toBe('1900Original.1905Revised.');
+  expect(page.querySelector('#constitution-contents')?.hasAttribute('hidden')).toBe(true);
+});

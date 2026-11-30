@@ -175,6 +175,12 @@ function EditorPublishControls({ state }: { state: EditorSessionState }) {
     </>
   );
 }
+function PublishedVersionSummary({ preview }: Pick<EditorSessionState, 'preview'>) {
+  if (preview.session.status !== 'published' || !preview.newVersionLabel) return null;
+  const amendment = preview.session.hopKind === 'legal' ? preview.changeRecord?.title : undefined;
+  const label = [preview.newVersionLabel, amendment].filter(Boolean).join(' · ');
+  return <p><T value={ui.editorDynamic.publishedAsVersion} />{' '}<span className={shellStyles.versionLabel}>{label}.</span></p>;
+}
 /** Displays provenance and review/publication controls without changing session capability gates. */
 function EditorSessionSidebar({ state }: { state: EditorSessionState }) {
   const {
@@ -194,13 +200,7 @@ function EditorSessionSidebar({ state }: { state: EditorSessionState }) {
       <p className="panel-title">
         <T value={ui.editor.page.session} />
       </p>
-      {session.status === 'published' && preview.newVersionLabel ? (
-        <p>
-          <T value={ui.editorDynamic.publishedAsVersion} />{' '}
-          <span className={shellStyles.versionLabel}>{preview.newVersionLabel}</span>
-          {session.hopKind === 'legal' && preview.changeRecord?.title ? ` · ${preview.changeRecord.title}` : ''}.
-        </p>
-      ) : null}
+      <PublishedVersionSummary preview={preview} />
       {publicHref ? (
         <a className="btn btn-primary" href={publicHref}>
           <T

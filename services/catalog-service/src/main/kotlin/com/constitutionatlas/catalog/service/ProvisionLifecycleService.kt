@@ -49,6 +49,16 @@ class ProvisionLifecycleService(
         if (kind != "deferred" && wholeStatus != "in_force") {
             throw ConflictException("A provision event requires the constitution to be in force", "invalid_provision_timing")
         }
+        validateUnitTransitions(constitutionId, request, kind)
+        if (request.sourceUrl != null && !request.sourceUrl.startsWith("https://") && !request.sourceUrl.startsWith("http://")) {
+            throw IllegalArgumentException("sourceUrl must be an HTTP(S) URL")
+        }
+        val event = repo.insert(constitutionId, request.copy(eventType = kind), actorId)
+        creations.save(actorId, request.operationId, "provision", constitutionId, request, event.id)
+        return event
+    }
+
+    private fun validateUnitTransitions(constitutionId: UUID, request: CreateProvisionLifecycleEvent, kind: String) {
         val priorEvents = repo.events(constitutionId)
         request.logicalUnitIds.forEach { unitId ->
             val previous = priorEvents.lastOrNull { unitId in it.logicalUnitIds }
@@ -64,11 +74,5 @@ class ProvisionLifecycleService(
             }
             if (kind !in allowed) throw ConflictException("Invalid provision lifecycle transition", "invalid_provision_transition")
         }
-        if (request.sourceUrl != null && !request.sourceUrl.startsWith("https://") && !request.sourceUrl.startsWith("http://")) {
-            throw IllegalArgumentException("sourceUrl must be an HTTP(S) URL")
-        }
-        val event = repo.insert(constitutionId, request.copy(eventType = kind), actorId)
-        creations.save(actorId, request.operationId, "provision", constitutionId, request, event.id)
-        return event
     }
 }

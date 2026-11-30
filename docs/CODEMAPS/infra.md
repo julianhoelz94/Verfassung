@@ -71,7 +71,7 @@ are separate from Flyway owner credentials in canonical and generated Compose.
 
 The required `cognitive-complexity` job runs root `./gradlew cognitiveComplexity`
 (detekt) and `npm run check --prefix scripts/complexity` (ESLint/SonarJS). The limit
-is 20 per scanned function, including tests and fixtures, and all reviewed
+is 15 per scanned function, including tests and fixtures, and all reviewed
 exception lists are empty. There are no construction exemptions. Reports are uploaded
 as `cognitive-complexity`. See [policy and local commands](../cognitive-complexity.md).
 Kotlin files additionally have a maximum total cognitive complexity of 100 via

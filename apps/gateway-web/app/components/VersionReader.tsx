@@ -163,15 +163,32 @@ function ReaderSurface(props: Parameters<typeof useReaderSurface>[0]) {
   return renderReaderSurface(useReaderSurface(props));
 }
 
+function readerSearch({ panel, t, searchInput, query, setQuery, matchCount, matchIndex, goMatch, setPanel }: ReaderSurfaceModel) {
+  if (panel !== 'search') return null;
+  return <div className={styles.search} id="reader-search">
+    <input type="search" ref={searchInput} aria-label={t(copy.findLabel)} placeholder={t(copy.findPlaceholder)} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); goMatch(event.shiftKey ? -1 : 1); } }} />
+    <output aria-live="polite">{query ? matchCount ? `${matchIndex + 1} ${t(copy.of)} ${matchCount} ${t(copy.matches)}` : t(copy.noMatches) : t(copy.enterQuery)}</output>
+    <button type="button" className={styles.tool} aria-label={t(copy.previousMatch)} disabled={!matchCount} onClick={() => goMatch(-1)}><ReaderIcon name="up" /></button>
+    <button type="button" className={styles.tool} aria-label={t(copy.nextMatch)} disabled={!matchCount} onClick={() => goMatch(1)}><ReaderIcon name="down" /></button>
+    <button type="button" className={styles.tool} aria-label={t(copy.closeSearch)} onClick={() => { setPanel(null); setQuery(''); }}><ReaderIcon name="close" /></button>
+  </div>;
+}
+
+function articleMetadata({ changeByArticle, unchangedSinceLabel, t }: ReaderSurfaceModel, article: ArticleSummary) {
+  const change = changeByArticle[article.articleNumber];
+  if (change) return <Badge tone={changeTypeTone(change)}><T value={changeTypeMessage(change)} /></Badge>;
+  return <span>{unchangedSinceLabel ? `${t(ui.readerDynamic.unchangedSince)} ${unchangedSinceLabel}` : t(ui.readerDynamic.unchanged)}</span>;
+}
+
 /** Keep the reader shell, slots and document in their existing DOM and React positions. */
 function renderReaderSurface(model: ReaderSurfaceModel) {
-  const { historyLink, code, versionId, articles, outline, canEditTitles, language, changeByArticle, unchangedSinceLabel, context, breadcrumbs, editorial, notices, footer, notes, endnotes, backlinks, actionIndex, t, viewer, sticky, documentRef, searchInput, navigation, preferences, panel, setPanel, query, setQuery, matchCount, matchIndex, shownOutline, max, depth, expanded, setExpanded, current, setCurrent, unitsByLogicalId, articlesByNumber, flowing, readerHref, goMatch, renderNode } = model;
+  const { historyLink, code, versionId, articles, outline, canEditTitles, language, context, breadcrumbs, editorial, notices, footer, notes, endnotes, backlinks, actionIndex, t, viewer, sticky, documentRef, navigation, preferences, panel, shownOutline, max, depth, expanded, setExpanded, current, setCurrent, unitsByLogicalId, articlesByNumber, flowing, readerHref, renderNode } = model;
   return <ReaderActions index={actionIndex}><PageChromeSurface className={styles.viewer} ref={viewer} style={{ '--constitution-font-size': preferences.size + 'px' } as React.CSSProperties}>
     <SearchReturnLink />
     {breadcrumbs ? <PageBreadcrumbs>{breadcrumbs}</PageBreadcrumbs> : null}
     <PageMenuFrame ref={sticky}>
       {readerToolbar(model)}
-      {panel === 'search' ? <div className={styles.search} id="reader-search"><input type="search" ref={searchInput} aria-label={t(copy.findLabel)} placeholder={t(copy.findPlaceholder)} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); goMatch(event.shiftKey ? -1 : 1); } }} /><output aria-live="polite">{query ? matchCount ? `${matchIndex + 1} ${t(copy.of)} ${matchCount} ${t(copy.matches)}` : t(copy.noMatches) : t(copy.enterQuery)}</output><button type="button" className={styles.tool} aria-label={t(copy.previousMatch)} disabled={!matchCount} onClick={() => goMatch(-1)}><ReaderIcon name="up" /></button><button type="button" className={styles.tool} aria-label={t(copy.nextMatch)} disabled={!matchCount} onClick={() => goMatch(1)}><ReaderIcon name="down" /></button><button type="button" className={styles.tool} aria-label={t(copy.closeSearch)} onClick={() => { setPanel(null); setQuery(''); }}><ReaderIcon name="close" /></button></div> : null}
+      {readerSearch(model)}
       {context ? <section id="reader-compare" hidden={panel !== 'compare'} aria-label={t(copy.compareVersions)}><ReaderComparison constitutionId={context.constitutionId} publications={context.publications} viewedVersionId={versionId} readerHref={readerHref} comparisonHref={context.comparisonHref} active={panel === 'compare'} /></section> : null}
       {panel === 'edit' ? <section className={styles.editorial} id="reader-edit">{editorial}</section> : null}
     </PageMenuFrame>
@@ -192,7 +209,7 @@ function renderReaderSurface(model: ReaderSurfaceModel) {
           const nodes = clipNodes(article.children ?? [], outline, shown), open = nodes.length > 0 || includeText;
           return <ReaderArticle id={article.id} key={article.id} heading={articleHeading(outline, article)} headingContent={<ConstitutionArticleHeading article={article} outline={outline} />} expanded={open} onToggle={depth < max ? () => setExpanded(old => { const next = new Set(old); if (next.has(article.id)) next.delete(article.id); else next.add(article.id); return next; }) : undefined}
             historyHref={context && historyLink ? historyLink + '&passage=' + encodeURIComponent(article.logicalId ?? article.id) + '&sourceVersion=' + encodeURIComponent(versionId) + '&sourceAnchor=' + encodeURIComponent(article.id) : undefined}
-            metadata={<>{changeByArticle[article.articleNumber] ? <Badge tone={changeTypeTone(changeByArticle[article.articleNumber])}><T value={changeTypeMessage(changeByArticle[article.articleNumber])} /></Badge> : <span>{unchangedSinceLabel ? `${t(ui.readerDynamic.unchangedSince)} ${unchangedSinceLabel}` : t(ui.readerDynamic.unchanged)}</span>}</>}>
+            metadata={articleMetadata(model, article)}>
             {open ? <ConstitutionText article={article} entries={article.content == null ? undefined : clipOrderedEntries(article.content, shownOutline, shown)} nodes={nodes} body={includeText && !nodes.length ? article.body : null} showHeading={false} rootAnchor={false} outline={shownOutline} lang={language} canEditTitles={canEditTitles} returnTo={readerHref(versionId)} crossRefs={{ code, versionId, articlesByNumber, unitsByLogicalId, footnotes: notes }} hideFootnotes renderNode={renderNode} /> : null}
           </ReaderArticle>;
         })}</ol>

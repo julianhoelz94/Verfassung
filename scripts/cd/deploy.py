@@ -13,11 +13,15 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import postgres_cutover
 from release import PUBLIC_URLS, UUID, image_variable, validate_manifest
 
 SHARED_VARIABLES = (
     "POSTGRES_PASSWORD", "AUDIT_RUNTIME_PASSWORD", "IDENTITY_MFA_ENCRYPTION_KEY", "PROD_ADMIN_EMAIL",
     "PROD_ADMIN_PASSWORD", "TLS_TRUSTED_PROXIES",
+    "CATALOG_DB_PASSWORD", "CONTENT_DB_PASSWORD", "AMENDMENT_DB_PASSWORD", "DOCUMENT_DB_PASSWORD",
+    "IDENTITY_DB_PASSWORD", "EDITOR_DB_PASSWORD", "SEARCH_DB_PASSWORD", "INGESTION_DB_PASSWORD",
+    "AUDIT_DB_PASSWORD",
 )
 COMPOSE_NOT_LOADED = (
     "Cannot set docker_compose_domains without docker_compose_raw. "
@@ -164,12 +168,14 @@ def validate_application(api, project, application, server, environment, reposit
     return app
 
 
-def require_shared_variables(api, project, environment):
+def require_shared_variables(api, project, environment, migrating=False):
     values = api.request("GET", f"/projects/{project}/environments/{environment}/envs")
-    keys = {item.get("key") for item in values if isinstance(item, dict)} if isinstance(values, list) else set()
-    missing = sorted(set(SHARED_VARIABLES) - keys)
+    settings = {item["key"]: item for item in values if isinstance(item, dict) and isinstance(item.get("key"), str)} if isinstance(values, list) else {}
+    required_keys = set(SHARED_VARIABLES) - (postgres_cutover.OWNER_SECRETS if migrating else set())
+    missing = sorted(required_keys - settings.keys())
     if missing:
         raise ValueError("Set these Coolify environment-wide shared variables before deploying: " + ", ".join(missing))
+    return settings
 
 
 def application_settings(manifest):
@@ -188,7 +194,7 @@ def application_settings(manifest):
     }
 
 
-def ensure_application(api, project, server, environment, repository, manifest, application_override=""):
+def ensure_application(api, project, server, environment, repository, manifest, application_override="", allow_create=True):
     result = api.request("GET", f"/projects/{project}/{environment}")
     if not isinstance(result, dict) or not isinstance(result.get("applications"), list):
         raise ValueError("Coolify did not return the selected environment's application list")
@@ -203,6 +209,8 @@ def ensure_application(api, project, server, environment, repository, manifest, 
         if matches:
             application = identifier(matches[0].get("uuid", ""), "Coolify application UUID")
         else:
+            if not allow_create:
+                raise ValueError("Select the existing test application to migrate its databases")
             if any(isinstance(item, dict) and repository_name(item.get("git_repository", "")) == repository.lower()
                    for item in applications):
                 raise ValueError("An existing application uses this repository; set optional COOLIFY_APP_UUID to reuse it")
@@ -218,24 +226,26 @@ def ensure_application(api, project, server, environment, repository, manifest, 
     return application
 
 
-def configure_application(api, application, manifest, timeout=300, sleep=time.sleep, now=time.monotonic):
+def configure_application(api, application, manifest, timeout=300, sleep=time.sleep, now=time.monotonic,
+                          location=postgres_cutover.NORMAL_COMPOSE):
     deadline = now() + timeout
     while now() < deadline:
         try:
-            api.request("PATCH", f"/applications/{application}", application_settings(manifest))
+            api.request("PATCH", f"/applications/{application}", {**application_settings(manifest), "docker_compose_location": location})
             return
         except ComposeNotLoaded:
             sleep(5)
     raise TimeoutError("Coolify did not load the Compose file; inspect application configuration and retry using the same application")
 
 
-def env_payload(manifest):
+def env_payload(manifest, application=None, target_mode="operator"):
     values = {image_variable(service): image for service, image in manifest["images"].items()}
     values.update({
         "PUBLIC_BASE_URL": manifest["public_url"],
         "NEXT_PUBLIC_BASE_URL": manifest["public_url"],
         # Explicitly clear older artifacts' version instead of retaining a newer deployment's tag.
         "DEPLOYED_TAG": manifest.get("release_tag", ""),
+        "COPY_TARGET_MODE": target_mode, "CUTOVER_SOURCE_APP": application or "unconfigured",
         "PROFILE": "production", "TLS_MODE": "external-proxy",
         "SESSION_COOKIE_SECURE": "true", "IDENTITY_SEED_MODE": "off",
         "CADDY_EXPOSE_API_DOCS": "true",
@@ -277,11 +287,24 @@ def smoke_check(origin, sleep=time.sleep):
             with opener.open(origin + "/api/identity/setup/status", timeout=15) as response:
                 result = json.load(response)
                 if type(result.get("completed")) is bool:
-                    return
+                    return result["completed"]
         except (OSError, ValueError):
             pass
         sleep(5)
     raise RuntimeError("Public HTTPS/setup-status verification failed after deployment")
+
+
+def start_deployment(api, application, source_sha, submitted=None):
+    result = api.request("POST", "/deploy", {"uuid": application}, deploy=True)
+    deployments = result.get("deployments", [])
+    if len(deployments) != 1 or deployments[0].get("resource_uuid") != application:
+        raise RuntimeError("Coolify did not return exactly the requested application deployment")
+    deployment = identifier(deployments[0].get("deployment_uuid", ""), "deployment UUID")
+    if submitted is not None:
+        submitted(deployment)
+    print(f"Waiting for Coolify deployment {deployment}", flush=True)
+    wait_for_deployment(api, deployment, source_sha)
+    return deployment
 
 
 def deploy(args):
@@ -293,21 +316,37 @@ def deploy(args):
     if os.environ.get("PUBLIC_BASE_URL", manifest["public_url"]) != manifest["public_url"]:
         raise ValueError("PUBLIC_BASE_URL does not match the selected deployment environment")
     api = Api(origin, required("COOLIFY_CONFIG_TOKEN"), required("COOLIFY_DEPLOY_TOKEN"))
-    require_shared_variables(api, project, args.environment)
+    migrating = getattr(args, "migrate_test_postgres", False)
+    if migrating and args.environment != "test":
+        raise ValueError("Automatic PostgreSQL migration is restricted to the test deployment")
+    settings = require_shared_variables(api, project, args.environment, migrating)
     print(f"Coolify version: {api.request('GET', '/version')}", flush=True)
     application = ensure_application(api, project, server, args.environment, args.repository, manifest,
-                                     os.environ.get("COOLIFY_APP_UUID", "").strip())
-    configure_application(api, application, manifest)
-    api.request("PATCH", f"/applications/{application}/envs/bulk", env_payload(manifest))
-    validate_domains(api.request("GET", f"/applications/{application}"), args.environment)
-    result = api.request("POST", "/deploy", {"uuid": application}, deploy=True)
-    deployments = result.get("deployments", [])
-    if len(deployments) != 1 or deployments[0].get("resource_uuid") != application:
-        raise RuntimeError("Coolify did not return exactly the requested application deployment")
-    deployment = identifier(deployments[0].get("deployment_uuid", ""), "deployment UUID")
-    print(f"Waiting for Coolify deployment {deployment}", flush=True)
-    wait_for_deployment(api, deployment, args.source_sha)
-    smoke_check(manifest["public_url"])
+                                     os.environ.get("COOLIFY_APP_UUID", "").strip(), allow_create=not migrating)
+    app = api.request("GET", f"/applications/{application}")
+
+    def rollout(location, mode, submitted=None):
+        configure_application(api, application, manifest, location=location)
+        api.request("PATCH", f"/applications/{application}/envs/bulk", env_payload(manifest, application, mode))
+        validate_domains(api.request("GET", f"/applications/{application}"), args.environment)
+        return start_deployment(api, application, args.source_sha, submitted)
+
+    expected_setup = None
+    if migrating:
+        validate_domains(app, "test")
+        expected_setup = postgres_cutover.migrate(
+            api, project, application, manifest, app, settings, smoke_check,
+            lambda submitted: rollout(postgres_cutover.BRIDGE_COMPOSE, "require-copy", submitted),
+            lambda deployment: wait_for_deployment(api, deployment, args.source_sha),
+        )
+        mode = "require-copy"
+    else:
+        mode = postgres_cutover.normal_mode(api, project, application, manifest, app, settings)
+
+    deployment = rollout(postgres_cutover.NORMAL_COMPOSE, mode)
+    observed_setup = smoke_check(manifest["public_url"])
+    if expected_setup is not None and observed_setup != expected_setup:
+        raise RuntimeError("The migrated site's setup status differs from the previous test deployment")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a") as stream:
@@ -320,4 +359,5 @@ if __name__ == "__main__":
     parser.add_argument("--repository", required=True)
     parser.add_argument("--environment", choices=PUBLIC_URLS, required=True)
     parser.add_argument("--source-sha", required=True)
+    parser.add_argument("--migrate-test-postgres", action="store_true", help="Copy the existing test application databases before rollout")
     deploy(parser.parse_args())

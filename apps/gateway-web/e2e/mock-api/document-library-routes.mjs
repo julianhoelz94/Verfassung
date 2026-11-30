@@ -20,11 +20,7 @@ async function respond({ req, res, method, url, pathname, searchParams }) {
   }
   // Existing opt-in fixtures retain their document identities when using the new picker.
   if (method === 'GET' && pathname === '/api/document/library/documents') {
-    let documents = [];
-    if (mockState.editorDocumentScenario) {
-      const response = await mockState.editorDocumentScenario(req, 'GET', new URL('/api/document/documents', url));
-      if (response?.ok) documents = await response.json();
-    } else if (mockState.uiReview) documents = await mockState.uiReview.response(req, 'GET', '/api/document/documents', readBody) ?? [];
+    let documents = await scenarioDocuments(req, url);
     const q = searchParams.get('q')?.toLowerCase();
     if (q) documents = documents.filter(document => JSON.stringify(document).toLowerCase().includes(q));
     const offset = Number(searchParams.get('offset') ?? 0), limit = Number(searchParams.get('limit') ?? 30);
@@ -35,4 +31,13 @@ async function respond({ req, res, method, url, pathname, searchParams }) {
   if (method === 'GET' && pathname.endsWith('/usage') && pathname.startsWith('/api/document/library/documents/')) { json(res, 200, []); return true; }
   if (method === 'GET' && pathname === '/api/document/library/key-availability') { json(res, 200, { valid: true, available: true }); return true; }
   return false;
+}
+
+async function scenarioDocuments(req, url) {
+  if (mockState.editorDocumentScenario) {
+    const response = await mockState.editorDocumentScenario(req, 'GET', new URL('/api/document/documents', url));
+    return response?.ok ? response.json() : [];
+  }
+  if (mockState.uiReview) return await mockState.uiReview.response(req, 'GET', '/api/document/documents', readBody) ?? [];
+  return [];
 }

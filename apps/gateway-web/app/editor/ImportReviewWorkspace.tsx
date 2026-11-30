@@ -81,6 +81,18 @@ export function ImportReviewWorkspace({
   function chooseTab(next: ImportReviewTab) {
     setTab(next);
   }
+  function renderNavigationToggle() {
+    return navigation ? (
+      <>
+        <button type="button" className={styles.tool} aria-label={t(expanded ? copy.hidePackage : copy.showPackage)}
+          aria-expanded={expanded} aria-controls="import-package-contents" onClick={() => setExpanded(!expanded)}>
+          <ReaderIcon name="contents" />
+          <span className={styles.toolLabel}>{t(expanded ? copy.hidePackage : copy.showPackage)}</span>
+        </button>
+        <PageMenuDivider />
+      </>
+    ) : null;
+  }
   return (
     <FullWidthPage template="workspace" className="import-review">
       <PageChromeSurface ref={root} className={styles.surface}>
@@ -98,24 +110,7 @@ export function ImportReviewWorkspace({
         <PageMenuFrame ref={menu}>
           {editorialNavigation}
           <PageMenuBar compact role="toolbar" label={t(ui.importReview.title)}>
-            {navigation ? (
-              <>
-                <button
-                  type="button"
-                  className={styles.tool}
-                  aria-label={t(expanded ? copy.hidePackage : copy.showPackage)}
-                  aria-expanded={expanded}
-                  aria-controls="import-package-contents"
-                  onClick={() => setExpanded(!expanded)}
-                >
-                  <ReaderIcon name="contents" />
-                  <span className={styles.toolLabel}>
-                    {t(expanded ? copy.hidePackage : copy.showPackage)}
-                  </span>
-                </button>
-                <PageMenuDivider />
-              </>
-            ) : null}
+            {renderNavigationToggle()}
             <div
               role="tablist"
               aria-label={t(ui.importReview.title)}
@@ -300,14 +295,7 @@ function ImportSelectedHeader({
   "title" | "status" | "jobStatus" | "review" | "nextHref" | "preparation"
 > & { tab: ImportReviewTab; chooseTab: (tab: ImportReviewTab) => void }) {
   const t = useTranslation();
-  const phase =
-    jobStatus === "completed"
-      ? 3
-      : jobStatus === "approved" || jobStatus === "publishing"
-        ? 2
-        : jobStatus === "prepare"
-          ? 0
-          : 1;
+  const phase = importProgressPhase(jobStatus);
   return (
     <header className={styles.selected}>
       <div className={styles.selectedTop}>
@@ -374,4 +362,10 @@ function ImportSelectedHeader({
       {preparation}
     </header>
   );
+}
+
+function importProgressPhase(jobStatus: string | undefined) {
+  if (jobStatus === "completed") return 3;
+  if (jobStatus === "approved" || jobStatus === "publishing") return 2;
+  return jobStatus === "prepare" ? 0 : 1;
 }

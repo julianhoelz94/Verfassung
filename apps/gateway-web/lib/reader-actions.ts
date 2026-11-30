@@ -1,4 +1,4 @@
-import type { ArticleSummary, ContentNode, ContentOutline, OrderedEntry } from './api';
+import type { ArticleSummary, ContentNode, ContentOutline, OrderedEntry, OrderedNode } from './api';
 import { footnoteEntries } from './footnotes';
 import { articleHeading, effectiveDisplayKind, kindByCode, nodeHeading } from './outline';
 
@@ -21,17 +21,21 @@ export function originalEntriesText(entries: OrderedEntry[], outline?: ContentOu
   let result = '', previousChild = false, previousBlock = false;
   for (const entry of entries) {
     const child = Boolean(entry.node), block = entry.format === 'footnote' || entry.format === 'table';
-    const kind = entry.node ? effectiveDisplayKind(kindByCode(outline, entry.node.kind)) : undefined;
     const value = originalEntryText(entry, outline, noteLabels);
     const breaks = entry.node ? '' : '\n'.repeat(entry.lineBreaksBefore ?? 0);
     const needsSeparator = Boolean(result && value && !breaks && !/\s$/u.test(result) && !/^\s/u.test(value) &&
       (child || previousChild || block || previousBlock));
-    const separator = !needsSeparator ? '' : block || previousBlock ? '\n'
-      : child && kind?.presentation !== 'concatenated' ? '\n\n' : ' ';
+    const separator = needsSeparator ? entrySeparator(entry, block || previousBlock, outline) : '';
     result += breaks + separator + value; previousChild = child; previousBlock = block;
   }
   return result;
 }
+function entrySeparator(entry: OrderedEntry, blockBoundary: boolean, outline?: ContentOutline): string {
+  if (blockBoundary) return '\n';
+  if (entry.node && effectiveDisplayKind(kindByCode(outline, entry.node.kind))?.presentation !== 'concatenated') return '\n\n';
+  return ' ';
+}
+
 /** Render one authored entry before deciding spacing; child headings and table cells keep exact text. */
 function originalEntryText(entry: OrderedEntry, outline?: ContentOutline, noteLabels?: Map<string, string>): string {
   if (entry.node) return [headingFor(entry.node.kind, entry.node.label, entry.node.title, outline), originalEntriesText(entry.node.content, outline, noteLabels)].filter(Boolean).join('\n');
@@ -64,6 +68,23 @@ export function readerActionIndex(articles: ArticleSummary[], versionHref: strin
   const constitution: Passage = { id: 'reader-document', kind: 'constitution', label: title, href: versionHref,
     text: [title, articles.map(article => [articleHeading(outline, article), article.content != null ? bodyText(article.content) : article.children?.length ? article.children.map(node => legacyText(node, outline)).join('\n\n') : article.body].filter(Boolean).join('\n')).join('\n\n'), originalEntriesText(notes,outline,noteLabels)].filter(Boolean).join('\n\n') };
   passages.set(constitution.id, constitution);
+  function nodePassage(node: OrderedNode, parent: Passage, kind: PassageKind, sentence: number): Passage {
+    const settings = kindByCode(outline, node.kind);
+    const label = [
+      settings?.displayLabel ?? (kind === 'unit' ? node.kind : ''),
+      node.label ?? (kind === 'sentence' ? String(sentence) : ''),
+      node.title,
+    ].filter(Boolean).join(' ');
+    return {
+      id: node.occurrenceId,
+      parentId: parent.id,
+      kind,
+      kindLabel: kind === 'unit' ? settings?.displayLabel ?? node.kind : undefined,
+      label,
+      href: versionHref + '#' + encodeURIComponent(node.occurrenceId),
+      text: [headingFor(node.kind, node.label, node.title, outline), bodyText(node.content)].filter(Boolean).join('\n'),
+    };
+  }
   function indexEntries(entries: OrderedEntry[], parent: Passage, path: string) {
     let plain: OrderedEntry[] = [];
     function flush() {
@@ -80,14 +101,12 @@ export function readerActionIndex(articles: ArticleSummary[], versionHref: strin
     for (const entry of entries) {
       if (!entry.node && (!entry.format || entry.format === 'plain')) { plain.push(entry); continue; }
       flush();
-      if (entry.node) {
-        const node = entry.node, kind = kindOf(node.kind, outline), settings = kindByCode(outline, node.kind);
-        if (kind === 'sentence') sentence++;
-        const label = [settings?.displayLabel ?? (kind === 'unit' ? node.kind : ''), node.label ?? (kind === 'sentence' ? String(sentence) : ''), node.title].filter(Boolean).join(' ');
-        const passage: Passage = { id: node.occurrenceId, parentId: parent.id, kind, kindLabel: kind === 'unit' ? settings?.displayLabel ?? node.kind : undefined, label,
-          href: versionHref + '#' + encodeURIComponent(node.occurrenceId), text: [headingFor(node.kind, node.label, node.title, outline), bodyText(node.content)].filter(Boolean).join('\n') };
-        passages.set(passage.id, passage); indexEntries(node.content, passage, [path, label].filter(Boolean).join(' · '));
-      }
+      if (!entry.node) continue;
+      const kind = kindOf(entry.node.kind, outline);
+      if (kind === 'sentence') sentence++;
+      const passage = nodePassage(entry.node, parent, kind, sentence);
+      passages.set(passage.id, passage);
+      indexEntries(entry.node.content, passage, [path, passage.label].filter(Boolean).join(' · '));
     }
     flush();
   }

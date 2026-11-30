@@ -621,24 +621,32 @@ export function PublishForm({
       </Stack>
     );
   }
+  const recordHeading = hopKind === 'legal' ? ui.editorDynamic.changeRecord : ui.editorDynamic.transcriptionComment;
+  function publicationAction() {
+    return status === 'approved' && canPublish ? (
+      <Stack as="form" action="/editor/command" method="post">
+        <input type="hidden" name="command" value="publish" />
+        {fields}
+        <Button variant="primary" disabled={!ready}>
+          <T
+            value={
+              hopKind === 'legal'
+                ? ui.editorDynamic.publishLegalVersion
+                : ui.editorDynamic.publishTranscription
+            }
+          />
+        </Button>
+      </Stack>
+    ) : null;
+  }
   return (
     <Stack
       as="section"
       id="editor-change-record"
-      aria-label={t(
-        hopKind === 'legal'
-          ? ui.editorDynamic.changeRecord
-          : ui.editorDynamic.transcriptionComment,
-      )}
+      aria-label={t(recordHeading)}
     >
       <h3>
-        <T
-          value={
-            hopKind === 'legal'
-              ? ui.editorDynamic.changeRecord
-              : ui.editorDynamic.transcriptionComment
-          }
-        />
+        <T value={recordHeading} />
       </h3>
       {status === 'open' && canEdit ? (
         <Stack
@@ -690,21 +698,7 @@ export function PublishForm({
       ) : (
         <p className="muted">{comment ?? t(ui.editorDynamic.noComment)}</p>
       )}
-      {status === 'approved' && canPublish ? (
-        <Stack as="form" action="/editor/command" method="post">
-          <input type="hidden" name="command" value="publish" />
-          {fields}
-          <Button variant="primary" disabled={!ready}>
-            <T
-              value={
-                hopKind === 'legal'
-                  ? ui.editorDynamic.publishLegalVersion
-                  : ui.editorDynamic.publishTranscription
-              }
-            />
-          </Button>
-        </Stack>
-      ) : null}
+      {publicationAction()}
       {diffReview ? (
         <DiffReviewQueue
           key={diffReview.draftGeneration}

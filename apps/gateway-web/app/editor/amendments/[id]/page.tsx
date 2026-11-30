@@ -177,6 +177,11 @@ async function loadAmendmentReviews(
   };
 }
 
+async function loadAvailableVersions(constitutionId: string, sessionToken: string | undefined) {
+  if (!sessionToken) return [];
+  return (await listConstitutionVersions(constitutionId, { listing: 'all', authorization: `Bearer ${sessionToken}` })) ?? [];
+}
+
 export default async function AmendmentDetailPage(
   props: AmendmentDetailPageProps,
 ) {
@@ -241,12 +246,7 @@ export default async function AmendmentDetailPage(
     );
   }
 
-  const versions = sessionToken
-    ? ((await listConstitutionVersions(constitutionId, {
-        listing: 'all',
-        authorization: `Bearer ${sessionToken}`,
-      })) ?? [])
-    : [];
+  const versions = await loadAvailableVersions(constitutionId, sessionToken);
   const { articlesByVersion, unitTreesByVersion } =
     await loadContentByVersion(versions);
   const contentAvailable = Object.values(articlesByVersion).some(
@@ -358,7 +358,8 @@ export default async function AmendmentDetailPage(
           contentByVersion={reviewContentByVersion}
         />
       ) : null;
-  const documentsPanel = !isNew && tipRevision ? (
+  function renderDocumentsPanel() {
+    return !isNew && tipRevision ? (
         <DocumentLinks
           targetType="amendment"
           targetId={id}
@@ -371,6 +372,8 @@ export default async function AmendmentDetailPage(
           }
         />
       ) : null;
+  }
+  const documentsPanel = renderDocumentsPanel();
 
   return (
     <WorkspacePage

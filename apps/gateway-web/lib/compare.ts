@@ -210,32 +210,27 @@ function comparableEntries(entries: OrderedEntry[]): unknown[] {
   });
 }
 
+function articleWording(article: ArticleSummary): string {
+  return article.content ? orderedText(article.content) : article.body ?? '';
+}
+
 export function netArticleKind(
   left: ArticleSummary | undefined,
   right: ArticleSummary | undefined,
   recordedTypes: string[],
 ): CompareKind {
-  if (!left && right) {
-    return 'added';
-  }
-  if (left && !right) {
-    return 'removed';
-  }
-  if (!left && !right) {
-    return 'same';
-  }
-  if ((left?.kind ?? 'article') !== (right?.kind ?? 'article') || left?.articleNumber !== right?.articleNumber || left?.title !== right?.title) {
+  if (!left) return right ? 'added' : 'same';
+  if (!right) return 'removed';
+  if ((left.kind ?? 'article') !== (right.kind ?? 'article') || left.articleNumber !== right.articleNumber || left.title !== right.title) {
     return 'changed';
   }
-  if (left?.content != null && right?.content != null) {
+  if (left.content != null && right.content != null) {
     // Complete endpoint snapshots determine the net difference, even after a
     // recorded amendment was reverted or an unchanged unit was republished.
     return JSON.stringify(comparableEntries(left.content)) === JSON.stringify(comparableEntries(right.content)) ? 'same' : 'changed';
   }
-  if (left?.logicalId && left.logicalId === right?.logicalId && left.revisionId && left.revisionId === right.revisionId) return 'same';
-  if ((left?.content ? orderedText(left.content) : left?.body ?? '') !== (right?.content ? orderedText(right.content) : right?.body ?? '')) {
-    return 'changed';
-  }
+  if (left.logicalId && left.logicalId === right.logicalId && left.revisionId && left.revisionId === right.revisionId) return 'same';
+  if (articleWording(left) !== articleWording(right)) return 'changed';
   if (recordedTypes.some((type) => type === 'added' || type === 'changed' || type === 'removed')) {
     return 'changed';
   }

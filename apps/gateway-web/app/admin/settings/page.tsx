@@ -63,31 +63,7 @@ export default async function IdentitySettingsPage({
           <a href="#api-documentation"><T value={swaggerMessages.title} /></a>
         </LocalizedRegion>
       }
-      notices={
-        <>
-          {params.error ? (
-            <Alert tone="error">
-              <T
-                value={
-                  params.error === 'test' ? ui.adminSettingsDynamic.mailTestFailed : ui.adminSettingsDynamic.saveFailed
-                }
-              />
-            </Alert>
-          ) : null}
-
-          {params.saved ? (
-            <Alert tone="success">
-              <T value={ui.admin.settings.page.settingsSaved} />
-            </Alert>
-          ) : null}
-
-          {params.tested ? (
-            <Alert tone="success">
-              <T value={ui.admin.settings.page.testEmailSent} />
-            </Alert>
-          ) : null}
-        </>
-      }
+      notices={renderSettingsNotices(params)}
     >
       {details ? (
         <section id="general">
@@ -111,52 +87,7 @@ export default async function IdentitySettingsPage({
         />
       </section>
 
-      {translationSettings ? (
-        <Card id="translation">
-          <h2>
-            <T value={ui.contentTranslation.title} />
-          </h2>
-          <NavigatingActionForm action={saveContentTranslationSettingsAction}>
-            <Select
-              label={<T value={ui.contentTranslation.adminProvider} />}
-              id="translationProvider"
-              name="provider"
-              defaultValue={translationSettings.provider}
-            >
-              <option value="off">
-                <T value={ui.contentTranslation.disabled} />
-              </option>
-              <option value="google">Google Translate</option>
-              <option value="deepl">DeepL</option>
-            </Select>
-            <Input
-              label={<T value={ui.contentTranslation.sharedKey} />}
-              id="sharedApiKey"
-              name="sharedApiKey"
-              type="password"
-              autoComplete="off"
-            />
-            {translationSettings.sharedKeyConfigured ? (
-              <label>
-                <input type="checkbox" name="clearSharedApiKey" /> <T value={ui.contentTranslation.clearSharedKey} />
-              </label>
-            ) : null}
-            {translationSettings.sharedKeyConfigured ? (
-              <p>
-                <T value={ui.contentTranslation.keyConfigured} />
-              </p>
-            ) : null}
-            <p>
-              <T value={ui.contentTranslation.quota} />:{' '}
-              {translationSettings.sharedGoogleCharactersUsed.toLocaleString()} /{' '}
-              {translationSettings.sharedGoogleCharacterLimit.toLocaleString()}
-            </p>
-            <Button variant="primary">
-              <T value={ui.contentTranslation.saveAdmin} />
-            </Button>
-          </NavigatingActionForm>
-        </Card>
-      ) : null}
+      {renderTranslationSettings(translationSettings)}
       <Card id="api-documentation">
         <h2><T value={swaggerMessages.title} /></h2>
         {swaggerAccess ? (
@@ -171,5 +102,83 @@ export default async function IdentitySettingsPage({
         ) : <Alert tone="error"><T value={swaggerMessages.unavailable} /></Alert>}
       </Card>
     </SettingsPage>
+  );
+}
+
+function renderSettingsNotices(params: { error?: string; saved?: string; tested?: string }) {
+  return (
+    <>
+      {params.error ? (
+        <Alert tone="error">
+          <T
+            value={
+              params.error === 'test' ? ui.adminSettingsDynamic.mailTestFailed : ui.adminSettingsDynamic.saveFailed
+            }
+          />
+        </Alert>
+      ) : null}
+
+      {params.saved ? (
+        <Alert tone="success">
+          <T value={ui.admin.settings.page.settingsSaved} />
+        </Alert>
+      ) : null}
+
+      {params.tested ? (
+        <Alert tone="success">
+          <T value={ui.admin.settings.page.testEmailSent} />
+        </Alert>
+      ) : null}
+    </>
+  );
+}
+
+function renderTranslationSettings(translationSettings: Awaited<ReturnType<typeof translationSiteSettings>> | null) {
+  if (!translationSettings) return null;
+  return (
+    <Card id="translation">
+      <h2>
+        <T value={ui.contentTranslation.title} />
+      </h2>
+      <NavigatingActionForm action={saveContentTranslationSettingsAction}>
+        <Select
+          label={<T value={ui.contentTranslation.adminProvider} />}
+          id="translationProvider"
+          name="provider"
+          defaultValue={translationSettings.provider}
+        >
+          <option value="off">
+            <T value={ui.contentTranslation.disabled} />
+          </option>
+          <option value="google">Google Translate</option>
+          <option value="deepl">DeepL</option>
+        </Select>
+        <Input
+          label={<T value={ui.contentTranslation.sharedKey} />}
+          id="sharedApiKey"
+          name="sharedApiKey"
+          type="password"
+          autoComplete="off"
+        />
+        {translationSettings.sharedKeyConfigured ? (
+          <label>
+            <input type="checkbox" name="clearSharedApiKey" /> <T value={ui.contentTranslation.clearSharedKey} />
+          </label>
+        ) : null}
+        {translationSettings.sharedKeyConfigured ? (
+          <p>
+            <T value={ui.contentTranslation.keyConfigured} />
+          </p>
+        ) : null}
+        <p>
+          <T value={ui.contentTranslation.quota} />:{' '}
+          {translationSettings.sharedGoogleCharactersUsed.toLocaleString()} /{' '}
+          {translationSettings.sharedGoogleCharacterLimit.toLocaleString()}
+        </p>
+        <Button variant="primary">
+          <T value={ui.contentTranslation.saveAdmin} />
+        </Button>
+      </NavigatingActionForm>
+    </Card>
   );
 }

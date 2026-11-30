@@ -8,6 +8,26 @@ services:
       TLS_TRUSTED_PROXIES: ${TLS_TRUSTED_PROXIES:?Set the actual Coolify proxy CIDRs}
       CADDY_BIND_ADDRESS: 0.0.0.0
       CADDY_EXPOSE_API_DOCS: 'true'
+      POSTGRES_PASSWORD: unavailable-in-this-service
+      AUDIT_RUNTIME_PASSWORD: unavailable-in-this-service
+      EDITOR_SERVICE_TOKEN: unavailable-in-this-service
+      INGESTION_PUBLISH_TOKEN: unavailable-in-this-service
+      INGESTION_AUDIT_TOKEN: unavailable-in-this-service
+      INGESTION_SEARCH_TOKEN: unavailable-in-this-service
+      IDENTITY_AUDIT_TOKEN: unavailable-in-this-service
+      IDENTITY_MFA_ENCRYPTION_KEY: unavailable-in-this-service
+      PROD_ADMIN_PASSWORD: unavailable-in-this-service
+      SMTP_PASSWORD: unavailable-in-this-service
+      MCP_CURSOR_SECRET: unavailable-in-this-service
+      CATALOG_DB_PASSWORD: unavailable-in-this-service
+      CONTENT_DB_PASSWORD: unavailable-in-this-service
+      AMENDMENT_DB_PASSWORD: unavailable-in-this-service
+      IDENTITY_DB_PASSWORD: unavailable-in-this-service
+      EDITOR_DB_PASSWORD: unavailable-in-this-service
+      AUDIT_DB_PASSWORD: unavailable-in-this-service
+      DOCUMENT_DB_PASSWORD: unavailable-in-this-service
+      INGESTION_DB_PASSWORD: unavailable-in-this-service
+      SEARCH_DB_PASSWORD: unavailable-in-this-service
     volumes:
     - caddy-data:/data
     - caddy-config:/config
@@ -29,6 +49,25 @@ services:
       INGESTION_API_URL: http://ingestion-service:8080
       MCP_CURSOR_SECRET: ${MCP_CURSOR_SECRET:-}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?Set the public HTTPS origin}
+      POSTGRES_PASSWORD: unavailable-in-this-service
+      AUDIT_RUNTIME_PASSWORD: unavailable-in-this-service
+      EDITOR_SERVICE_TOKEN: unavailable-in-this-service
+      INGESTION_PUBLISH_TOKEN: unavailable-in-this-service
+      INGESTION_AUDIT_TOKEN: unavailable-in-this-service
+      INGESTION_SEARCH_TOKEN: unavailable-in-this-service
+      IDENTITY_AUDIT_TOKEN: unavailable-in-this-service
+      IDENTITY_MFA_ENCRYPTION_KEY: unavailable-in-this-service
+      PROD_ADMIN_PASSWORD: unavailable-in-this-service
+      SMTP_PASSWORD: unavailable-in-this-service
+      CATALOG_DB_PASSWORD: unavailable-in-this-service
+      CONTENT_DB_PASSWORD: unavailable-in-this-service
+      AMENDMENT_DB_PASSWORD: unavailable-in-this-service
+      IDENTITY_DB_PASSWORD: unavailable-in-this-service
+      EDITOR_DB_PASSWORD: unavailable-in-this-service
+      AUDIT_DB_PASSWORD: unavailable-in-this-service
+      DOCUMENT_DB_PASSWORD: unavailable-in-this-service
+      INGESTION_DB_PASSWORD: unavailable-in-this-service
+      SEARCH_DB_PASSWORD: unavailable-in-this-service
     depends_on:
       catalog-service:
         condition: service_started
@@ -60,6 +99,26 @@ services:
       INGESTION_API_URL: http://ingestion-service:8080
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?Set the public HTTPS origin}
       NEXT_PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?Set the public HTTPS origin}
+      POSTGRES_PASSWORD: unavailable-in-this-service
+      AUDIT_RUNTIME_PASSWORD: unavailable-in-this-service
+      EDITOR_SERVICE_TOKEN: unavailable-in-this-service
+      INGESTION_PUBLISH_TOKEN: unavailable-in-this-service
+      INGESTION_AUDIT_TOKEN: unavailable-in-this-service
+      INGESTION_SEARCH_TOKEN: unavailable-in-this-service
+      IDENTITY_AUDIT_TOKEN: unavailable-in-this-service
+      IDENTITY_MFA_ENCRYPTION_KEY: unavailable-in-this-service
+      PROD_ADMIN_PASSWORD: unavailable-in-this-service
+      SMTP_PASSWORD: unavailable-in-this-service
+      MCP_CURSOR_SECRET: unavailable-in-this-service
+      CATALOG_DB_PASSWORD: unavailable-in-this-service
+      CONTENT_DB_PASSWORD: unavailable-in-this-service
+      AMENDMENT_DB_PASSWORD: unavailable-in-this-service
+      IDENTITY_DB_PASSWORD: unavailable-in-this-service
+      EDITOR_DB_PASSWORD: unavailable-in-this-service
+      AUDIT_DB_PASSWORD: unavailable-in-this-service
+      DOCUMENT_DB_PASSWORD: unavailable-in-this-service
+      INGESTION_DB_PASSWORD: unavailable-in-this-service
+      SEARCH_DB_PASSWORD: unavailable-in-this-service
     depends_on:
       catalog-service:
         condition: service_started
@@ -85,16 +144,38 @@ services:
       DOCUMENT_API_URL: http://document-service:8080
       SPRING_PROFILES_ACTIVE: production
       SERVER_FORWARD_HEADERS_STRATEGY: framework
-      SPRING_DATASOURCE_URL: jdbc:postgresql://catalog-db:5432/catalog_db
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/catalog_db
+      SPRING_DATASOURCE_USERNAME: catalog_owner
+      SPRING_DATASOURCE_PASSWORD: ${CATALOG_DB_PASSWORD:?Set the catalog database owner password}
       DEPLOYMENT_SETUP_GATE_ENABLED: 'true'
       IDENTITY_API_URL: http://identity-service:8080
       CONTENT_API_URL: http://content-service:8080
       EDITOR_API_URL: http://editor-service:8080
+      SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: '1'
+      SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: '8'
+      POSTGRES_PASSWORD: unavailable-in-this-service
+      AUDIT_RUNTIME_PASSWORD: unavailable-in-this-service
+      EDITOR_SERVICE_TOKEN: unavailable-in-this-service
+      INGESTION_PUBLISH_TOKEN: unavailable-in-this-service
+      INGESTION_AUDIT_TOKEN: unavailable-in-this-service
+      INGESTION_SEARCH_TOKEN: unavailable-in-this-service
+      IDENTITY_AUDIT_TOKEN: unavailable-in-this-service
+      IDENTITY_MFA_ENCRYPTION_KEY: unavailable-in-this-service
+      PROD_ADMIN_PASSWORD: unavailable-in-this-service
+      SMTP_PASSWORD: unavailable-in-this-service
+      MCP_CURSOR_SECRET: unavailable-in-this-service
+      CATALOG_DB_PASSWORD: unavailable-in-this-service
+      CONTENT_DB_PASSWORD: unavailable-in-this-service
+      AMENDMENT_DB_PASSWORD: unavailable-in-this-service
+      IDENTITY_DB_PASSWORD: unavailable-in-this-service
+      EDITOR_DB_PASSWORD: unavailable-in-this-service
+      AUDIT_DB_PASSWORD: unavailable-in-this-service
+      DOCUMENT_DB_PASSWORD: unavailable-in-this-service
+      INGESTION_DB_PASSWORD: unavailable-in-this-service
+      SEARCH_DB_PASSWORD: unavailable-in-this-service
     depends_on:
-      catalog-db:
-        condition: service_healthy
+      postgres-bootstrap:
+        condition: service_completed_successfully
     restart: unless-stopped
     image: ${ATLAS_IMAGE_CATALOG_SERVICE:?Select an image using the manual deployment workflow}
     healthcheck:
@@ -112,17 +193,39 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: production
       SERVER_FORWARD_HEADERS_STRATEGY: framework
-      SPRING_DATASOURCE_URL: jdbc:postgresql://content-db:5432/content_db
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/content_db
+      SPRING_DATASOURCE_USERNAME: content_owner
+      SPRING_DATASOURCE_PASSWORD: ${CONTENT_DB_PASSWORD:?Set the content database owner password}
       DEPLOYMENT_SETUP_GATE_ENABLED: 'true'
       IDENTITY_API_URL: http://identity-service:8080
       CATALOG_API_URL: http://catalog-service:8080
+      SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: '1'
+      SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: '8'
+      POSTGRES_PASSWORD: unavailable-in-this-service
+      AUDIT_RUNTIME_PASSWORD: unavailable-in-this-service
+      EDITOR_SERVICE_TOKEN: unavailable-in-this-service
+      INGESTION_PUBLISH_TOKEN: unavailable-in-this-service
+      INGESTION_AUDIT_TOKEN: unavailable-in-this-service
+      INGESTION_SEARCH_TOKEN: unavailable-in-this-service
+      IDENTITY_AUDIT_TOKEN: unavailable-in-this-service
+      IDENTITY_MFA_ENCRYPTION_KEY: unavailable-in-this-service
+      PROD_ADMIN_PASSWORD: unavailable-in-this-service
+      SMTP_PASSWORD: unavailable-in-this-service
+      MCP_CURSOR_SECRET: unavailable-in-this-service
+      CATALOG_DB_PASSWORD: unavailable-in-this-service
+      CONTENT_DB_PASSWORD: unavailable-in-this-service
+      AMENDMENT_DB_PASSWORD: unavailable-in-this-service
+      IDENTITY_DB_PASSWORD: unavailable-in-this-service
+      EDITOR_DB_PASSWORD: unavailable-in-this-service
+      AUDIT_DB_PASSWORD: unavailable-in-this-service
+      DOCUMENT_DB_PASSWORD: unavailable-in-this-service
+      INGESTION_DB_PASSWORD: unavailable-in-this-service
+      SEARCH_DB_PASSWORD: unavailable-in-this-service
     depends_on:
-      content-db:
-        condition: service_healthy
       catalog-service:
         condition: service_started
+      postgres-bootstrap:
+        condition: service_completed_successfully
     restart: unless-stopped
     image: ${ATLAS_IMAGE_CONTENT_SERVICE:?Select an image using the manual deployment workflow}
     healthcheck:
@@ -140,22 +243,44 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: production
       SERVER_FORWARD_HEADERS_STRATEGY: framework
-      SPRING_DATASOURCE_URL: jdbc:postgresql://amendment-db:5432/amendment_db
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/amendment_db
+      SPRING_DATASOURCE_USERNAME: amendment_owner
+      SPRING_DATASOURCE_PASSWORD: ${AMENDMENT_DB_PASSWORD:?Set the amendment database owner password}
       DEPLOYMENT_SETUP_GATE_ENABLED: 'true'
       IDENTITY_API_URL: http://identity-service:8080
       CONTENT_API_URL: http://content-service:8080
       CATALOG_API_URL: http://catalog-service:8080
+      SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: '1'
+      SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: '8'
+      POSTGRES_PASSWORD: unavailable-in-this-service
+      AUDIT_RUNTIME_PASSWORD: unavailable-in-this-service
+      EDITOR_SERVICE_TOKEN: unavailable-in-this-service
+      INGESTION_PUBLISH_TOKEN: unavailable-in-this-service
+      INGESTION_AUDIT_TOKEN: unavailable-in-this-service
+      INGESTION_SEARCH_TOKEN: unavailable-in-this-service
+      IDENTITY_AUDIT_TOKEN: unavailable-in-this-service
+      IDENTITY_MFA_ENCRYPTION_KEY: unavailable-in-this-service
+      PROD_ADMIN_PASSWORD: unavailable-in-this-service
+      SMTP_PASSWORD: unavailable-in-this-service
+      MCP_CURSOR_SECRET: unavailable-in-this-service
+      CATALOG_DB_PASSWORD: unavailable-in-this-service
+      CONTENT_DB_PASSWORD: unavailable-in-this-service
+      AMENDMENT_DB_PASSWORD: unavailable-in-this-service
+      IDENTITY_DB_PASSWORD: unavailable-in-this-service
+      EDITOR_DB_PASSWORD: unavailable-in-this-service
+      AUDIT_DB_PASSWORD: unavailable-in-this-service
+      DOCUMENT_DB_PASSWORD: unavailable-in-this-service
+      INGESTION_DB_PASSWORD: unavailable-in-this-service
+      SEARCH_DB_PASSWORD: unavailable-in-this-service
     depends_on:
-      amendment-db:
-        condition: service_healthy
       identity-service:
         condition: service_started
       content-service:
         condition: service_started
       catalog-service:
         condition: service_started
+      postgres-bootstrap:
+        condition: service_completed_successfully
     restart: unless-stopped
     image: ${ATLAS_IMAGE_AMENDMENT_SERVICE:?Select an image using the manual deployment workflow}
     healthcheck:
@@ -172,9 +297,9 @@ services:
   identity-service:
     environment:
       SPRING_PROFILES_ACTIVE: production
-      SPRING_DATASOURCE_URL: jdbc:postgresql://identity-db:5432/identity_db
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/identity_db
+      SPRING_DATASOURCE_USERNAME: identity_owner
+      SPRING_DATASOURCE_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set the identity database owner password}
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       IDENTITY_MFA_ENCRYPTION_KEY: ${IDENTITY_MFA_ENCRYPTION_KEY:?Set the persistent encryption key}
       AUDIT_API_URL: http://audit-service:8080
@@ -217,11 +342,26 @@ services:
       INGESTION_PUBLISH_TOKEN: ${INGESTION_PUBLISH_TOKEN:?Deploy using the manual deployment workflow}
       INGESTION_AUDIT_TOKEN: ${INGESTION_AUDIT_TOKEN:?Deploy using the manual deployment workflow}
       INGESTION_SEARCH_TOKEN: ${INGESTION_SEARCH_TOKEN:?Deploy using the manual deployment workflow}
+      SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: '1'
+      SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: '8'
+      POSTGRES_PASSWORD: unavailable-in-this-service
+      AUDIT_RUNTIME_PASSWORD: unavailable-in-this-service
+      IDENTITY_AUDIT_TOKEN: unavailable-in-this-service
+      MCP_CURSOR_SECRET: unavailable-in-this-service
+      CATALOG_DB_PASSWORD: unavailable-in-this-service
+      CONTENT_DB_PASSWORD: unavailable-in-this-service
+      AMENDMENT_DB_PASSWORD: unavailable-in-this-service
+      IDENTITY_DB_PASSWORD: unavailable-in-this-service
+      EDITOR_DB_PASSWORD: unavailable-in-this-service
+      AUDIT_DB_PASSWORD: unavailable-in-this-service
+      DOCUMENT_DB_PASSWORD: unavailable-in-this-service
+      INGESTION_DB_PASSWORD: unavailable-in-this-service
+      SEARCH_DB_PASSWORD: unavailable-in-this-service
     depends_on:
-      identity-db:
-        condition: service_healthy
       audit-service:
         condition: service_started
+      postgres-bootstrap:
+        condition: service_completed_successfully
     restart: unless-stopped
     image: ${ATLAS_IMAGE_IDENTITY_SERVICE:?Select an image using the manual deployment workflow}
     healthcheck:
@@ -238,9 +378,9 @@ services:
   editor-service:
     environment:
       SPRING_PROFILES_ACTIVE: production
-      SPRING_DATASOURCE_URL: jdbc:postgresql://editor-db:5432/editor_db
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/editor_db
+      SPRING_DATASOURCE_USERNAME: editor_owner
+      SPRING_DATASOURCE_PASSWORD: ${EDITOR_DB_PASSWORD:?Set the editor database owner password}
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       DEPLOYMENT_SETUP_GATE_ENABLED: 'true'
       IDENTITY_API_URL: http://identity-service:8080
@@ -250,9 +390,28 @@ services:
       AMENDMENT_API_URL: http://amendment-service:8080
       SEARCH_API_URL: http://search-service:8080
       EDITOR_SERVICE_TOKEN: ${EDITOR_SERVICE_TOKEN:?Deploy using the manual deployment workflow}
+      SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: '1'
+      SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: '8'
+      POSTGRES_PASSWORD: unavailable-in-this-service
+      AUDIT_RUNTIME_PASSWORD: unavailable-in-this-service
+      INGESTION_PUBLISH_TOKEN: unavailable-in-this-service
+      INGESTION_AUDIT_TOKEN: unavailable-in-this-service
+      INGESTION_SEARCH_TOKEN: unavailable-in-this-service
+      IDENTITY_AUDIT_TOKEN: unavailable-in-this-service
+      IDENTITY_MFA_ENCRYPTION_KEY: unavailable-in-this-service
+      PROD_ADMIN_PASSWORD: unavailable-in-this-service
+      SMTP_PASSWORD: unavailable-in-this-service
+      MCP_CURSOR_SECRET: unavailable-in-this-service
+      CATALOG_DB_PASSWORD: unavailable-in-this-service
+      CONTENT_DB_PASSWORD: unavailable-in-this-service
+      AMENDMENT_DB_PASSWORD: unavailable-in-this-service
+      IDENTITY_DB_PASSWORD: unavailable-in-this-service
+      EDITOR_DB_PASSWORD: unavailable-in-this-service
+      AUDIT_DB_PASSWORD: unavailable-in-this-service
+      DOCUMENT_DB_PASSWORD: unavailable-in-this-service
+      INGESTION_DB_PASSWORD: unavailable-in-this-service
+      SEARCH_DB_PASSWORD: unavailable-in-this-service
     depends_on:
-      editor-db:
-        condition: service_healthy
       identity-service:
         condition: service_started
       audit-service:
@@ -265,6 +424,8 @@ services:
         condition: service_started
       search-service:
         condition: service_started
+      postgres-bootstrap:
+        condition: service_completed_successfully
     restart: unless-stopped
     image: ${ATLAS_IMAGE_EDITOR_SERVICE:?Select an image using the manual deployment workflow}
     healthcheck:
@@ -282,17 +443,39 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: production
       SERVER_FORWARD_HEADERS_STRATEGY: framework
-      SPRING_DATASOURCE_URL: jdbc:postgresql://audit-db:5432/audit_db
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/audit_db
       SPRING_DATASOURCE_USERNAME: audit_runtime
       SPRING_DATASOURCE_PASSWORD: ${AUDIT_RUNTIME_PASSWORD:?Set a separate Audit runtime password}
-      SPRING_FLYWAY_USER: postgres
-      SPRING_FLYWAY_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
+      SPRING_FLYWAY_USER: audit_owner
+      SPRING_FLYWAY_PASSWORD: ${AUDIT_DB_PASSWORD:?Set the audit database owner password}
       AUDIT_RUNTIME_PASSWORD: ${AUDIT_RUNTIME_PASSWORD:?Set a separate Audit runtime password}
       DEPLOYMENT_SETUP_GATE_ENABLED: 'true'
       IDENTITY_API_URL: http://identity-service:8080
+      SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: '1'
+      SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: '8'
+      AUDIT_RUNTIME_ROLE_PREPROVISIONED: 'true'
+      POSTGRES_PASSWORD: unavailable-in-this-service
+      EDITOR_SERVICE_TOKEN: unavailable-in-this-service
+      INGESTION_PUBLISH_TOKEN: unavailable-in-this-service
+      INGESTION_AUDIT_TOKEN: unavailable-in-this-service
+      INGESTION_SEARCH_TOKEN: unavailable-in-this-service
+      IDENTITY_AUDIT_TOKEN: unavailable-in-this-service
+      IDENTITY_MFA_ENCRYPTION_KEY: unavailable-in-this-service
+      PROD_ADMIN_PASSWORD: unavailable-in-this-service
+      SMTP_PASSWORD: unavailable-in-this-service
+      MCP_CURSOR_SECRET: unavailable-in-this-service
+      CATALOG_DB_PASSWORD: unavailable-in-this-service
+      CONTENT_DB_PASSWORD: unavailable-in-this-service
+      AMENDMENT_DB_PASSWORD: unavailable-in-this-service
+      IDENTITY_DB_PASSWORD: unavailable-in-this-service
+      EDITOR_DB_PASSWORD: unavailable-in-this-service
+      AUDIT_DB_PASSWORD: unavailable-in-this-service
+      DOCUMENT_DB_PASSWORD: unavailable-in-this-service
+      INGESTION_DB_PASSWORD: unavailable-in-this-service
+      SEARCH_DB_PASSWORD: unavailable-in-this-service
     depends_on:
-      audit-db:
-        condition: service_healthy
+      postgres-bootstrap:
+        condition: service_completed_successfully
     restart: unless-stopped
     image: ${ATLAS_IMAGE_AUDIT_SERVICE:?Select an image using the manual deployment workflow}
     healthcheck:
@@ -317,23 +500,45 @@ services:
       IMPRINT_EMAIL: ${IMPRINT_EMAIL:-}
       SPRING_PROFILES_ACTIVE: production
       SERVER_FORWARD_HEADERS_STRATEGY: framework
-      SPRING_DATASOURCE_URL: jdbc:postgresql://document-db:5432/document_db
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/document_db
+      SPRING_DATASOURCE_USERNAME: document_owner
+      SPRING_DATASOURCE_PASSWORD: ${DOCUMENT_DB_PASSWORD:?Set the document database owner password}
       DEPLOYMENT_SETUP_GATE_ENABLED: 'true'
       CONTENT_API_URL: http://content-service:8080
       IDENTITY_API_URL: http://identity-service:8080
       CATALOG_API_URL: http://catalog-service:8080
       AMENDMENT_API_URL: http://amendment-service:8080
+      SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: '1'
+      SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: '8'
+      POSTGRES_PASSWORD: unavailable-in-this-service
+      AUDIT_RUNTIME_PASSWORD: unavailable-in-this-service
+      EDITOR_SERVICE_TOKEN: unavailable-in-this-service
+      INGESTION_PUBLISH_TOKEN: unavailable-in-this-service
+      INGESTION_AUDIT_TOKEN: unavailable-in-this-service
+      INGESTION_SEARCH_TOKEN: unavailable-in-this-service
+      IDENTITY_AUDIT_TOKEN: unavailable-in-this-service
+      IDENTITY_MFA_ENCRYPTION_KEY: unavailable-in-this-service
+      PROD_ADMIN_PASSWORD: unavailable-in-this-service
+      SMTP_PASSWORD: unavailable-in-this-service
+      MCP_CURSOR_SECRET: unavailable-in-this-service
+      CATALOG_DB_PASSWORD: unavailable-in-this-service
+      CONTENT_DB_PASSWORD: unavailable-in-this-service
+      AMENDMENT_DB_PASSWORD: unavailable-in-this-service
+      IDENTITY_DB_PASSWORD: unavailable-in-this-service
+      EDITOR_DB_PASSWORD: unavailable-in-this-service
+      AUDIT_DB_PASSWORD: unavailable-in-this-service
+      DOCUMENT_DB_PASSWORD: unavailable-in-this-service
+      INGESTION_DB_PASSWORD: unavailable-in-this-service
+      SEARCH_DB_PASSWORD: unavailable-in-this-service
     depends_on:
-      document-db:
-        condition: service_healthy
       identity-service:
         condition: service_started
       catalog-service:
         condition: service_started
       amendment-service:
         condition: service_started
+      postgres-bootstrap:
+        condition: service_completed_successfully
     restart: unless-stopped
     image: ${ATLAS_IMAGE_DOCUMENT_SERVICE:?Select an image using the manual deployment workflow}
     healthcheck:
@@ -352,9 +557,9 @@ services:
       DOCUMENT_API_URL: http://document-service:8080
       AMENDMENT_API_URL: http://amendment-service:8080
       SPRING_PROFILES_ACTIVE: production
-      SPRING_DATASOURCE_URL: jdbc:postgresql://ingestion-db:5432/ingestion_db
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ingestion_db
+      SPRING_DATASOURCE_USERNAME: ingestion_owner
+      SPRING_DATASOURCE_PASSWORD: ${INGESTION_DB_PASSWORD:?Set the ingestion database owner password}
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       CATALOG_API_URL: http://catalog-service:8080
       CONTENT_API_URL: http://content-service:8080
@@ -365,13 +570,32 @@ services:
       INGESTION_SEARCH_TOKEN: ${INGESTION_SEARCH_TOKEN:?Deploy using the manual deployment workflow}
       AUDIT_API_URL: http://audit-service:8080
       SEARCH_API_URL: http://search-service:8080
+      SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: '1'
+      SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: '8'
+      POSTGRES_PASSWORD: unavailable-in-this-service
+      AUDIT_RUNTIME_PASSWORD: unavailable-in-this-service
+      EDITOR_SERVICE_TOKEN: unavailable-in-this-service
+      IDENTITY_AUDIT_TOKEN: unavailable-in-this-service
+      IDENTITY_MFA_ENCRYPTION_KEY: unavailable-in-this-service
+      PROD_ADMIN_PASSWORD: unavailable-in-this-service
+      SMTP_PASSWORD: unavailable-in-this-service
+      MCP_CURSOR_SECRET: unavailable-in-this-service
+      CATALOG_DB_PASSWORD: unavailable-in-this-service
+      CONTENT_DB_PASSWORD: unavailable-in-this-service
+      AMENDMENT_DB_PASSWORD: unavailable-in-this-service
+      IDENTITY_DB_PASSWORD: unavailable-in-this-service
+      EDITOR_DB_PASSWORD: unavailable-in-this-service
+      AUDIT_DB_PASSWORD: unavailable-in-this-service
+      DOCUMENT_DB_PASSWORD: unavailable-in-this-service
+      INGESTION_DB_PASSWORD: unavailable-in-this-service
+      SEARCH_DB_PASSWORD: unavailable-in-this-service
     depends_on:
-      ingestion-db:
-        condition: service_healthy
       catalog-service:
         condition: service_started
       content-service:
         condition: service_started
+      postgres-bootstrap:
+        condition: service_completed_successfully
     restart: unless-stopped
     image: ${ATLAS_IMAGE_INGESTION_SERVICE:?Select an image using the manual deployment workflow}
     healthcheck:
@@ -388,22 +612,44 @@ services:
   search-service:
     environment:
       SPRING_PROFILES_ACTIVE: production
-      SPRING_DATASOURCE_URL: jdbc:postgresql://search-db:5432/search_db
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/search_db
+      SPRING_DATASOURCE_USERNAME: search_owner
+      SPRING_DATASOURCE_PASSWORD: ${SEARCH_DB_PASSWORD:?Set the search database owner password}
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       CATALOG_API_URL: http://catalog-service:8080
       CONTENT_API_URL: http://content-service:8080
       SEARCH_REINDEX_ON_STARTUP: 'true'
       DEPLOYMENT_SETUP_GATE_ENABLED: 'true'
       IDENTITY_API_URL: http://identity-service:8080
+      SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: '1'
+      SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: '8'
+      POSTGRES_PASSWORD: unavailable-in-this-service
+      AUDIT_RUNTIME_PASSWORD: unavailable-in-this-service
+      EDITOR_SERVICE_TOKEN: unavailable-in-this-service
+      INGESTION_PUBLISH_TOKEN: unavailable-in-this-service
+      INGESTION_AUDIT_TOKEN: unavailable-in-this-service
+      INGESTION_SEARCH_TOKEN: unavailable-in-this-service
+      IDENTITY_AUDIT_TOKEN: unavailable-in-this-service
+      IDENTITY_MFA_ENCRYPTION_KEY: unavailable-in-this-service
+      PROD_ADMIN_PASSWORD: unavailable-in-this-service
+      SMTP_PASSWORD: unavailable-in-this-service
+      MCP_CURSOR_SECRET: unavailable-in-this-service
+      CATALOG_DB_PASSWORD: unavailable-in-this-service
+      CONTENT_DB_PASSWORD: unavailable-in-this-service
+      AMENDMENT_DB_PASSWORD: unavailable-in-this-service
+      IDENTITY_DB_PASSWORD: unavailable-in-this-service
+      EDITOR_DB_PASSWORD: unavailable-in-this-service
+      AUDIT_DB_PASSWORD: unavailable-in-this-service
+      DOCUMENT_DB_PASSWORD: unavailable-in-this-service
+      INGESTION_DB_PASSWORD: unavailable-in-this-service
+      SEARCH_DB_PASSWORD: unavailable-in-this-service
     depends_on:
-      search-db:
-        condition: service_healthy
       catalog-service:
         condition: service_started
       content-service:
         condition: service_started
+      postgres-bootstrap:
+        condition: service_completed_successfully
     restart: unless-stopped
     image: ${ATLAS_IMAGE_SEARCH_SERVICE:?Select an image using the manual deployment workflow}
     healthcheck:
@@ -417,168 +663,176 @@ services:
       timeout: 5s
       retries: 12
       start_period: 60s
-  catalog-db:
+  postgres:
     image: postgres:16
+    restart: unless-stopped
     environment:
-      POSTGRES_DB: catalog_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the PostgreSQL administrator password}
+      AUDIT_RUNTIME_PASSWORD: unavailable-in-this-service
+      EDITOR_SERVICE_TOKEN: unavailable-in-this-service
+      INGESTION_PUBLISH_TOKEN: unavailable-in-this-service
+      INGESTION_AUDIT_TOKEN: unavailable-in-this-service
+      INGESTION_SEARCH_TOKEN: unavailable-in-this-service
+      IDENTITY_AUDIT_TOKEN: unavailable-in-this-service
+      IDENTITY_MFA_ENCRYPTION_KEY: unavailable-in-this-service
+      PROD_ADMIN_PASSWORD: unavailable-in-this-service
+      SMTP_PASSWORD: unavailable-in-this-service
+      MCP_CURSOR_SECRET: unavailable-in-this-service
+      CATALOG_DB_PASSWORD: unavailable-in-this-service
+      CONTENT_DB_PASSWORD: unavailable-in-this-service
+      AMENDMENT_DB_PASSWORD: unavailable-in-this-service
+      IDENTITY_DB_PASSWORD: unavailable-in-this-service
+      EDITOR_DB_PASSWORD: unavailable-in-this-service
+      AUDIT_DB_PASSWORD: unavailable-in-this-service
+      DOCUMENT_DB_PASSWORD: unavailable-in-this-service
+      INGESTION_DB_PASSWORD: unavailable-in-this-service
+      SEARCH_DB_PASSWORD: unavailable-in-this-service
     volumes:
-    - catalog-db-data:/var/lib/postgresql/data
+    - postgres-data:/var/lib/postgresql/data
     healthcheck:
       test:
-      - CMD-SHELL
-      - pg_isready -U postgres
+      - CMD
+      - pg_isready
+      - -h
+      - 127.0.0.1
+      - -U
+      - postgres
+      - -d
+      - postgres
       interval: 5s
       timeout: 3s
       retries: 20
       start_period: 5s
-    restart: unless-stopped
-  content-db:
+  postgres-bootstrap:
     image: postgres:16
+    restart: 'no'
     environment:
-      POSTGRES_DB: content_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
-    volumes:
-    - content-db-data:/var/lib/postgresql/data
-    healthcheck:
-      test:
-      - CMD-SHELL
-      - pg_isready -U postgres
-      interval: 5s
-      timeout: 3s
-      retries: 20
-      start_period: 5s
-    restart: unless-stopped
-  amendment-db:
-    image: postgres:16
-    environment:
-      POSTGRES_DB: amendment_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
-    volumes:
-    - amendment-db-data:/var/lib/postgresql/data
-    healthcheck:
-      test:
-      - CMD-SHELL
-      - pg_isready -U postgres
-      interval: 5s
-      timeout: 3s
-      retries: 20
-      start_period: 5s
-    restart: unless-stopped
-  identity-db:
-    image: postgres:16
-    environment:
-      POSTGRES_DB: identity_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
-    volumes:
-    - identity-db-data:/var/lib/postgresql/data
-    healthcheck:
-      test:
-      - CMD-SHELL
-      - pg_isready -U postgres
-      interval: 5s
-      timeout: 3s
-      retries: 20
-      start_period: 5s
-    restart: unless-stopped
-  editor-db:
-    image: postgres:16
-    environment:
-      POSTGRES_DB: editor_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
-    volumes:
-    - editor-db-data:/var/lib/postgresql/data
-    healthcheck:
-      test:
-      - CMD-SHELL
-      - pg_isready -U postgres
-      interval: 5s
-      timeout: 3s
-      retries: 20
-      start_period: 5s
-    restart: unless-stopped
-  audit-db:
-    image: postgres:16
-    environment:
-      POSTGRES_DB: audit_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
-    volumes:
-    - audit-db-data:/var/lib/postgresql/data
-    healthcheck:
-      test:
-      - CMD-SHELL
-      - pg_isready -U postgres
-      interval: 5s
-      timeout: 3s
-      retries: 20
-      start_period: 5s
-    restart: unless-stopped
-  document-db:
-    image: postgres:16
-    environment:
-      POSTGRES_DB: document_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
-    volumes:
-    - document-db-data:/var/lib/postgresql/data
-    healthcheck:
-      test:
-      - CMD-SHELL
-      - pg_isready -U postgres
-      interval: 5s
-      timeout: 3s
-      retries: 20
-      start_period: 5s
-    restart: unless-stopped
-  ingestion-db:
-    image: postgres:16
-    environment:
-      POSTGRES_DB: ingestion_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
-    volumes:
-    - ingestion-db-data:/var/lib/postgresql/data
-    healthcheck:
-      test:
-      - CMD-SHELL
-      - pg_isready -U postgres
-      interval: 5s
-      timeout: 3s
-      retries: 20
-      start_period: 5s
-    restart: unless-stopped
-  search-db:
-    image: postgres:16
-    environment:
-      POSTGRES_DB: search_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
-    volumes:
-    - search-db-data:/var/lib/postgresql/data
-    healthcheck:
-      test:
-      - CMD-SHELL
-      - pg_isready -U postgres
-      interval: 5s
-      timeout: 3s
-      retries: 20
-      start_period: 5s
-    restart: unless-stopped
+      PGHOST: postgres
+      PGDATABASE: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set the PostgreSQL administrator password}
+      AUDIT_RUNTIME_PASSWORD: ${AUDIT_RUNTIME_PASSWORD:?Set a separate Audit runtime password}
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?Set the catalog database owner password}
+      CONTENT_DB_PASSWORD: ${CONTENT_DB_PASSWORD:?Set the content database owner password}
+      AMENDMENT_DB_PASSWORD: ${AMENDMENT_DB_PASSWORD:?Set the amendment database owner password}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set the identity database owner password}
+      EDITOR_DB_PASSWORD: ${EDITOR_DB_PASSWORD:?Set the editor database owner password}
+      AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD:?Set the audit database owner password}
+      DOCUMENT_DB_PASSWORD: ${DOCUMENT_DB_PASSWORD:?Set the document database owner password}
+      INGESTION_DB_PASSWORD: ${INGESTION_DB_PASSWORD:?Set the ingestion database owner password}
+      SEARCH_DB_PASSWORD: ${SEARCH_DB_PASSWORD:?Set the search database owner password}
+      COPY_TARGET_MODE: ${COPY_TARGET_MODE:?Select the database cutover mode}
+      CUTOVER_SOURCE_APP: ${CUTOVER_SOURCE_APP:-unconfigured}
+      POSTGRES_PASSWORD: unavailable-in-this-service
+      EDITOR_SERVICE_TOKEN: unavailable-in-this-service
+      INGESTION_PUBLISH_TOKEN: unavailable-in-this-service
+      INGESTION_AUDIT_TOKEN: unavailable-in-this-service
+      INGESTION_SEARCH_TOKEN: unavailable-in-this-service
+      IDENTITY_AUDIT_TOKEN: unavailable-in-this-service
+      IDENTITY_MFA_ENCRYPTION_KEY: unavailable-in-this-service
+      PROD_ADMIN_PASSWORD: unavailable-in-this-service
+      SMTP_PASSWORD: unavailable-in-this-service
+      MCP_CURSOR_SECRET: unavailable-in-this-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint:
+    - /bin/sh
+    - -ec
+    command:
+    - |
+      (
+      #!/bin/sh
+      # The application services start only after this check and database provisioning.
+      set -eu
+      case "$${COPY_TARGET_MODE:?Missing database cutover mode}" in
+          operator)
+              # A manually prepared cluster can have no receipt. A previous automated
+              # attempt must still finish before any application can write to it.
+              receipt=$$(psql -XAtqw -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.atlas_legacy_cutover') IS NOT NULL")
+              if [ "$$receipt" = f ]; then exit 0; fi
+              ;;
+          require-copy) ;;
+          *) echo "Unrecognized database cutover mode" >&2; exit 1 ;;
+      esac
+
+      case "$${CUTOVER_SOURCE_APP:-}" in
+          ''|unconfigured) echo "Missing source application for the database cutover" >&2; exit 1 ;;
+      esac
+      complete=$$(psql -XAtqw -v ON_ERROR_STOP=1 -v app="$$CUTOVER_SOURCE_APP" <<'SQL'
+      SELECT complete FROM public.atlas_legacy_cutover WHERE singleton AND source_app = :'app';
+      SQL
+      )
+      if [ "$$complete" != t ]; then
+          echo "The database cutover for this application has no completed receipt" >&2
+          exit 1
+      fi
+
+      )
+      #!/bin/sh
+      # Run against the dedicated production PostgreSQL cluster using the admin PG* environment.
+      set -eu
+
+      provision_login() {
+          role=$$1
+          database=$$2
+          owns_database=$$3
+          # Pass secrets through the environment, never in command arguments.
+          ROLE_PASSWORD=$$4 psql -X -w -v ON_ERROR_STOP=1 -v role="$$role" \
+              -v database="$$database" -v owns_database="$$owns_database" <<'SQL'
+      \getenv password ROLE_PASSWORD
+      SELECT pg_advisory_lock(hashtextextended('constitution-atlas/bootstrap', 0));
+      SELECT format('CREATE ROLE %I LOGIN NOINHERIT PASSWORD %L', :'role', :'password')
+      WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'role')
+      \gexec
+      \unset password
+
+      -- Existing credentials must be rotated explicitly. Refuse unexpected privileges.
+      SELECT rolcanlogin AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)
+             AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member = pg_roles.oid) AS safe_login
+      FROM pg_roles WHERE rolname = :'role'
+      \gset
+      \if :safe_login
+      \else
+      DO $$$$ BEGIN RAISE EXCEPTION 'Unexpected attributes or memberships for service login'; END $$$$;
+      \endif
+
+      \if :owns_database
+      SELECT format('CREATE DATABASE %I OWNER %I', :'database', :'role')
+      WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'database')
+      \gexec
+      SELECT pg_get_userbyid(datdba) = :'role' AS correct_owner
+      FROM pg_database WHERE datname = :'database'
+      \gset
+      \if :correct_owner
+      REVOKE ALL ON DATABASE :"database" FROM PUBLIC;
+      \else
+      DO $$$$ BEGIN RAISE EXCEPTION 'Service database has an unexpected owner'; END $$$$;
+      \endif
+      \else
+      -- Flyway grants audit_runtime only schema usage and SELECT/INSERT on audit_events.
+      GRANT CONNECT ON DATABASE :"database" TO :"role";
+      \endif
+      SQL
+
+          # Detect drift without silently changing the password on an existing login.
+          PGPASSWORD=$$4 psql -X -w -v ON_ERROR_STOP=1 -U "$$role" -d "$$database" -qc 'SELECT 1' >/dev/null
+      }
+
+      # The cluster is dedicated to the application. Only administrators need the maintenance DBs.
+      psql -X -w -v ON_ERROR_STOP=1 -c 'REVOKE ALL ON DATABASE postgres, template1 FROM PUBLIC'
+
+      provision_login catalog_owner catalog_db true "$${CATALOG_DB_PASSWORD:?required}"
+      provision_login content_owner content_db true "$${CONTENT_DB_PASSWORD:?required}"
+      provision_login amendment_owner amendment_db true "$${AMENDMENT_DB_PASSWORD:?required}"
+      provision_login identity_owner identity_db true "$${IDENTITY_DB_PASSWORD:?required}"
+      provision_login editor_owner editor_db true "$${EDITOR_DB_PASSWORD:?required}"
+      provision_login ingestion_owner ingestion_db true "$${INGESTION_DB_PASSWORD:?required}"
+      provision_login search_owner search_db true "$${SEARCH_DB_PASSWORD:?required}"
+      provision_login document_owner document_db true "$${DOCUMENT_DB_PASSWORD:?required}"
+      provision_login audit_owner audit_db true "$${AUDIT_DB_PASSWORD:?required}"
+      provision_login audit_runtime audit_db false "$${AUDIT_RUNTIME_PASSWORD:?required}"
 volumes:
   caddy-data: null
   caddy-config: null
-  catalog-db-data: null
-  content-db-data: null
-  amendment-db-data: null
-  identity-db-data: null
-  editor-db-data: null
-  audit-db-data: null
-  document-db-data: null
-  ingestion-db-data: null
-  search-db-data: null
+  postgres-data: null

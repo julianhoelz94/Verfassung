@@ -15,19 +15,20 @@ export async function loginAction(formData: FormData): Promise<string> {
   try {
     result = await login(email, password);
   } catch (error) {
-    if (error instanceof IdentityApiError && error.status === 401) {
-      return `/login?error=credentials${nextQuery}`;
-    }
-    if (error instanceof IdentityApiError && error.status === 429) {
-      return `/login?error=rate-limit${nextQuery}`;
-    }
-    return `/login?error=unavailable${nextQuery}`;
+    return `/login?error=${passwordLoginError(error)}${nextQuery}`;
   }
   if ('mfa' in result) {
     return result.mfa === 'enroll' ? `/login/mfa?enroll=1${nextQuery}` : next ? `/login/mfa?next=${encodeURIComponent(next)}` : '/login/mfa';
   }
   if (!(await setupStatus()).completed) return '/setup';
   return next || (canVisitEditor(result.user.roles) ? '/editor' : '/');
+}
+
+function passwordLoginError(error: unknown) {
+  if (!(error instanceof IdentityApiError)) return 'unavailable';
+  if (error.status === 401) return 'credentials';
+  if (error.status === 429) return 'rate-limit';
+  return 'unavailable';
 }
 
 export async function logoutAction(): Promise<string> {

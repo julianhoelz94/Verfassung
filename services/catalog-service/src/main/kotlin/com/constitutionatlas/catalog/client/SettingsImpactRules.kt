@@ -28,9 +28,15 @@ internal class SettingsImpactRules(private val version: UUID, proposed: List<Out
         }
         val title = node.path("title").takeUnless { it.isNull }?.scalarText().orEmpty()
         val label = node.path("label").takeUnless { it.isNull }?.scalarText().orEmpty()
-        if ((level.titlePolicy == "required" && title.isBlank()) || (level.titlePolicy == "none" && title.isNotEmpty())) violation(logical, "title", "Stored title violates the proposed authoring policy")
-        if ((level.labelPolicy == "required" && label.isBlank()) || (level.labelPolicy == "none" && label.isNotEmpty())) violation(logical, "label", "Stored literal label violates the proposed policy")
+        if (violatesPolicy(level.titlePolicy, title)) violation(logical, "title", "Stored title violates the proposed authoring policy")
+        if (violatesPolicy(level.labelPolicy, label)) violation(logical, "label", "Stored literal label violates the proposed policy")
         entries(node, level, logical)
+    }
+
+    private fun violatesPolicy(policy: String?, value: String): Boolean = when (policy) {
+        "required" -> value.isBlank()
+        "none" -> value.isNotEmpty()
+        else -> false
     }
 
     /** Every non-child entry is parent text for impact purposes, matching the historical policy. */

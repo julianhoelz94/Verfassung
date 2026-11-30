@@ -17,14 +17,18 @@ internal object ImportMetadataValidation {
         addAll(jurisdictionErrors(request))
         if (request.constitutionSlug.isBlank()) add("MISSING_SLUG" to "constitutionSlug is required")
         if (request.versionLabel.isBlank()) add("MISSING_VERSION" to "versionLabel is required")
+        addAll(sourceErrors(request))
+        if (request.articles.isEmpty() && request.roots.isEmpty()) add("NO_ARTICLES" to "at least one article is required")
+        if (request.articles.isNotEmpty() && request.roots.isNotEmpty()) add("MIXED_FORMATS" to "Use roots or articles, not both")
+    }
+
+    private fun sourceErrors(request: ImportRequest): List<Pair<String, String>> = buildList {
         if (request.sourceUrl.isNullOrBlank() && request.gazetteReference.isNullOrBlank()) {
             add("MISSING_SOURCE" to "sourceUrl or gazetteReference is required")
         }
         if (request.sourceUrl != null && !request.sourceUrl.startsWith("https://")) {
             add("INVALID_SOURCE_URL" to "sourceUrl must use HTTPS")
         }
-        if (request.articles.isEmpty() && request.roots.isEmpty()) add("NO_ARTICLES" to "at least one article is required")
-        if (request.articles.isNotEmpty() && request.roots.isNotEmpty()) add("MIXED_FORMATS" to "Use roots or articles, not both")
     }
 
     /** Existing jurisdiction IDs bypass country creation fields; supplying both selectors is ambiguous. */

@@ -40,15 +40,7 @@ export default async function LoginPage(props: LoginPageProps) {
         meta={<T value={reviewUi.signInHint} />}
       />}>
 
-      {searchParams.error ? (
-        <Alert tone="error">
-          <span id="login-error">
-            <T value={loginErrorMessage(searchParams.error)} />
-          </span>
-        </Alert>
-      ) : null}
-      {searchParams.registered ? <Alert tone="success"><T value={ui.login.page.accountConfirmedYouCanSignIn} /></Alert> : null}
-      {!setup.completed ? <Alert tone="info"><T value={m.adminOnly} /></Alert> : null}
+      {renderLoginFeedback(searchParams, setup.completed)}
       <Card>
         <NavigatingActionForm action={loginAction}>
           {next ? <input type="hidden" name="next" value={next} /> : null}
@@ -85,6 +77,22 @@ export default async function LoginPage(props: LoginPageProps) {
         <p><T value={ui.login.page.useASeededLocalAccountLocalEditor} /> <code>IDENTITY_SEED_TOTP_SECRET</code><T value={ui.login.page.ifThatSettingIsAbsentUse} /> <code>CAATLASMFASEED22</code> <T value={ui.login.page.asTheAuthenticatorSecretSeedingCreatesMissing} /></p>
       </details> : null}
     </FocusedPage>
+  );
+}
+
+function renderLoginFeedback(searchParams: Awaited<LoginPageProps['searchParams']>, setupCompleted: boolean) {
+  return (
+    <>
+      {searchParams.error ? (
+        <Alert tone="error">
+          <span id="login-error">
+            <T value={loginErrorMessage(searchParams.error)} />
+          </span>
+        </Alert>
+      ) : null}
+      {searchParams.registered ? <Alert tone="success"><T value={ui.login.page.accountConfirmedYouCanSignIn} /></Alert> : null}
+      {!setupCompleted ? <Alert tone="info"><T value={m.adminOnly} /></Alert> : null}
+    </>
   );
 }
 

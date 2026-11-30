@@ -1,7 +1,10 @@
 import com.constitutionatlas.audit.AuditServiceApplication
+import com.constitutionatlas.audit.config.AuditRuntimeRole
 import com.constitutionatlas.platform.Actor
 import com.constitutionatlas.platform.IdentityClient
 import org.flywaydb.core.Flyway
+import org.flywaydb.core.api.callback.Context
+import org.flywaydb.core.api.callback.Event
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
@@ -19,6 +22,7 @@ import org.springframework.test.web.servlet.post
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
+import java.sql.DriverManager
 import java.util.UUID
 
 @Testcontainers
@@ -32,6 +36,37 @@ class AuditRuntimeRoleTest {
     @Autowired lateinit var flyway: Flyway
 
     @MockitoBean lateinit var identity: IdentityClient
+
+    @Test
+    fun preprovisionedLoginLetsANonSuperuserMigrateItsDatabase() {
+        DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { connection ->
+            connection.createStatement().use { statement ->
+                statement.execute("CREATE ROLE audit_owner LOGIN PASSWORD 'disposable-owner-password'")
+                statement.execute("CREATE DATABASE audit_shared OWNER audit_owner")
+            }
+        }
+        val url = postgres.jdbcUrl.substringBeforeLast('/') + "/audit_shared"
+        val callback = AuditRuntimeRole().auditRuntimeRoleCallback(PASSWORD, "audit_runtime", true)
+        Flyway.configure().dataSource(url, "audit_owner", "disposable-owner-password").callbacks(callback).load().migrate()
+        DriverManager.getConnection(url, "audit_runtime", PASSWORD).use { connection ->
+            connection.createStatement().use { statement ->
+                statement.executeQuery("SELECT COUNT(*) FROM audit_events").use { result ->
+                    check(result.next() && result.getLong(1) == 0L)
+                }
+            }
+        }
+        DriverManager.getConnection(url, postgres.username, postgres.password).use { connection ->
+            connection.autoCommit = false
+            try {
+                connection.createStatement().use { it.execute("ALTER ROLE audit_runtime CREATEROLE") }
+                val context = Mockito.mock(Context::class.java)
+                Mockito.`when`(context.connection).thenReturn(connection)
+                assertThrows(IllegalStateException::class.java) { callback.handle(Event.BEFORE_MIGRATE, context) }
+            } finally {
+                connection.rollback()
+            }
+        }
+    }
 
     @Test
     fun upgradedDatabaseUsesRestrictedRuntimeWhileOwnerCanMigrate() {

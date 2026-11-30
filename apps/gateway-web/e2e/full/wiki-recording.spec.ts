@@ -1,3 +1,4 @@
+import { firstPlainArticle, publishedVersions } from './published-versions';
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { mkdir, mkdtemp, rename, rm, stat, copyFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -22,19 +23,9 @@ test.beforeAll(() => {
 });
 
 async function publishedVersion(request: APIRequestContext) {
-  const countries = await (await request.get('/api/catalog/countries')).json();
-  for (const summary of countries) {
-    const country = await (await request.get(`/api/catalog/countries/${summary.isoCode}`)).json();
-    for (const constitution of country.constitutions ?? []) {
-      for (const version of constitution.versions ?? []) {
-        const versionId = version.currentVersionId ?? version.id;
-        if (!versionId) continue;
-        const response = await request.get(`/api/content/versions/${versionId}/articles?includeBody=true`);
-        if (!response.ok()) continue;
-        const article = (await response.json()).find((item: { children?: unknown[] }) => !item.children?.length);
-        if (article) return { countryIso:summary.isoCode as string, versionId:versionId as string, article };
-      }
-    }
+  for await (const version of publishedVersions(request)) {
+    const article = await firstPlainArticle(request, version.versionId);
+    if (article) return { ...version, article };
   }
   throw new Error('No published constitution with a plain article is available');
 }

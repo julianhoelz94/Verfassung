@@ -21,7 +21,12 @@ export function MailSettings({ settings, email, mailDeferred, managed = [], retu
   const testAvailable = outgoingEnabled && settings?.mailEnabled && !mailDeferred;
   return <Stack gap="card">
     {managed.length ? <Alert><T value={m.managed} />. <T value={{ en: 'Deployment-managed fields are disabled below.', de: 'Durch die Bereitstellung verwaltete Felder sind unten deaktiviert.' }} /></Alert> : null}
-    {!settings ? <Alert tone="error"><T value={ui.admin.settings.page.accountSettingsCouldNotBeLoaded} /></Alert> : <>
+    {renderMailCards()}
+  </Stack>;
+
+  function renderMailCards() {
+    if (!settings) return <Alert tone="error"><T value={ui.admin.settings.page.accountSettingsCouldNotBeLoaded} /></Alert>;
+    return <>
       <Card><h2><T value={m.email} /></h2><p><T value={m.emailHint} /></p>
       <NavigatingActionForm action={saveIdentitySettingsAction} className="settings-form">
         <input type="hidden" name="returnTo" value={returnTo} />
@@ -59,15 +64,21 @@ export function MailSettings({ settings, email, mailDeferred, managed = [], retu
         <p className="muted"><T value={outgoingEnabled ? reviewUi.registrationHint : m.registrationNeedsMail} /></p></fieldset>
         <Inline className="form-actions"><Button variant="primary"><T value={reviewUi.saveRegistrationMail} /></Button></Inline>
       </NavigatingActionForm></Card>
-      <Card><h2 className="card-title"><T value={ui.admin.settings.page.testMail} /></h2>
-        <p><T value={ui.admin.settings.page.sendATestMessageToAnyAddress} /></p>
-        {!testAvailable ? <p><T value={m.saveMailBeforeTest} /></p> : null}
-        <NavigatingActionForm action={sendTestMailAction}>
-          <input type="hidden" name="returnTo" value={returnTo} />
-          <Input label={<T value={ui.attrs.adminSettingsPageInputLabelRecipient} />} id="test-mail-to" name="to" type="email" required disabled={!testAvailable} defaultValue={email} />
-          <Button disabled={!testAvailable}><T value={ui.admin.settings.page.sendTestEmail} /></Button>
-        </NavigatingActionForm>
-      </Card>
-    </>}
-  </Stack>;
+      {renderTestMail({ testAvailable, returnTo, email })}
+    </>;
+  }
+}
+
+function renderTestMail({ testAvailable, returnTo, email }: { testAvailable: boolean | undefined; returnTo: string; email: string }) {
+  return (
+    <Card><h2 className="card-title"><T value={ui.admin.settings.page.testMail} /></h2>
+      <p><T value={ui.admin.settings.page.sendATestMessageToAnyAddress} /></p>
+      {!testAvailable ? <p><T value={m.saveMailBeforeTest} /></p> : null}
+      <NavigatingActionForm action={sendTestMailAction}>
+        <input type="hidden" name="returnTo" value={returnTo} />
+        <Input label={<T value={ui.attrs.adminSettingsPageInputLabelRecipient} />} id="test-mail-to" name="to" type="email" required disabled={!testAvailable} defaultValue={email} />
+        <Button disabled={!testAvailable}><T value={ui.admin.settings.page.sendTestEmail} /></Button>
+      </NavigatingActionForm>
+    </Card>
+  );
 }

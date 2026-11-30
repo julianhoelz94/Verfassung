@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures/consent';
+import { test, expect, type Page } from './fixtures/consent';
 import { signInAdmin, startEditorSession, VERSION_2022 } from './helpers';
 import { selectStructureLevel } from './structure-workspace';
 
@@ -67,13 +67,7 @@ for (const locale of ['en', 'de']) test(`creation and import share the responsiv
   await request.put(`${mock}/api/identity/me/language`, { headers: { Authorization: 'Bearer e2e-session-token' }, data: { languagePreference: locale } });
   await page.setExtraHTTPHeaders({ 'Accept-Language': locale });
   const de = locale === 'de';
-  await page.goto('/admin/constitutions');
-  await expect(page.getByRole('tab', { name: de ? 'Angaben' : 'Details', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await page.getByLabel(de ? 'Verfassungstitel' : 'Constitution title').fill('Example charter');
-  await page.getByRole('button', { name: de ? 'Weiter zur Strukturierung' : 'Continue to structure', exact: true }).click();
-  await expect(page.getByRole('button', { name: de ? 'Vorlage verwenden' : 'Use this template', exact: true })).toBeVisible();
-  await expect(page.locator('button[aria-pressed] small')).toHaveCount(5);
-  await page.getByRole('button', { name: de ? 'Vorlage verwenden' : 'Use this template', exact: true }).click();
+  await chooseCreationTemplate(page, de);
   const tasks = page.getByRole('toolbar', { name: de ? 'Verfassungseditor' : 'Constitution workspace', exact: true });
   for (const width of [1440, 820, 390, 320]) {
     await page.setViewportSize({ width, height: 950 });
@@ -134,3 +128,13 @@ test('viewer and editor preview share reading choices while editing remains inde
   await expect(page.getByRole('checkbox', { name: 'Show hierarchy guides', exact: true })).not.toBeChecked();
   await page.screenshot({ path: testInfo.outputPath('editor-preview.png'), fullPage: true });
 });
+
+async function chooseCreationTemplate(page: Page, de: boolean) {
+  await page.goto('/admin/constitutions');
+  await expect(page.getByRole('tab', { name: de ? 'Angaben' : 'Details', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await page.getByLabel(de ? 'Verfassungstitel' : 'Constitution title').fill('Example charter');
+  await page.getByRole('button', { name: de ? 'Weiter zur Strukturierung' : 'Continue to structure', exact: true }).click();
+  await expect(page.getByRole('button', { name: de ? 'Vorlage verwenden' : 'Use this template', exact: true })).toBeVisible();
+  await expect(page.locator('button[aria-pressed] small')).toHaveCount(5);
+  await page.getByRole('button', { name: de ? 'Vorlage verwenden' : 'Use this template', exact: true }).click();
+}

@@ -28,15 +28,8 @@ export async function GET(request: NextRequest) {
     const admission = await documentationAdmission();
     if (admission) return admission;
   }
-  try {
-    const { completed } = await setupStatus();
-    if (!completed && setupPathAllowed(originalUri, false)) return new NextResponse(null, { status: 204 });
-    // Public documentation does not grant anonymous access to "Try it out" API calls.
-    if (completed && (method === 'GET' || method === 'HEAD') && !path.includes('..') &&
-        /^\/api\/(?:docs\/)?(catalog|content|amendment|identity|editor|search|ingestion|audit|document)\/(swagger-ui(?:\.html|\/[\w.-]*)|v3\/api-docs(?:\.yaml|\/swagger-config)?)$/.test(path)) {
-      return new NextResponse(null, { status: 204 });
-    }
-  } catch { return NextResponse.json({ code: 'setup_unavailable' }, { status: 503 }); }
+  const setupAdmission = await setupOrDocumentationAdmission(path, originalUri, method);
+  if (setupAdmission) return setupAdmission;
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   const credential = token ? `Bearer ${token}` : request.headers.get('authorization');
   if (credential && await hasVerifiedCredential(credential)) return new NextResponse(null, { status: 204 });
@@ -61,6 +54,20 @@ export async function GET(request: NextRequest) {
     return quotaExceeded(request, retryAfter);
   }
   return new NextResponse(null, { status: 204 });
+}
+
+/** Check setup routes and documentation assets before applying browsing policy. */
+async function setupOrDocumentationAdmission(path: string, originalUri: string, method: string | null): Promise<NextResponse | null> {
+  try {
+    const { completed } = await setupStatus();
+    if (!completed && setupPathAllowed(originalUri, false)) return new NextResponse(null, { status: 204 });
+    // Public documentation does not grant anonymous access to "Try it out" API calls.
+    if (completed && (method === 'GET' || method === 'HEAD') && !path.includes('..') &&
+        /^\/api\/(?:docs\/)?(catalog|content|amendment|identity|editor|search|ingestion|audit|document)\/(swagger-ui(?:\.html|\/[\w.-]*)|v3\/api-docs(?:\.yaml|\/swagger-config)?)$/.test(path)) {
+      return new NextResponse(null, { status: 204 });
+    }
+  } catch { return NextResponse.json({ code: 'setup_unavailable' }, { status: 503 }); }
+  return null;
 }
 
 /** Match Spring's decoded, matrix-free path independently of raw URI guards and API aliasing. */

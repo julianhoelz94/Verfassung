@@ -101,32 +101,35 @@ class IdentitySettingsService(
         val host = request.smtpHost.trim()
         val from = request.mailFrom.trim()
         val base = request.mailPublicBaseUrl.trim().trimEnd('/')
-        val uri = runCatching { URI(base) }.getOrNull()
+        if (!request.mailEnabled && !request.selfRegistrationEnabled) return Triple(host, from, base)
         if (request.smtpPort !in 1..65535 || host.length > 255 || from.length > 254 || !from.matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))) {
-            if (request.mailEnabled || request.selfRegistrationEnabled) throw BadRequestException("Invalid mail settings")
+            throw BadRequestException("Invalid mail settings")
         }
-        if (request.mailEnabled || request.selfRegistrationEnabled) {
-            if (host.isBlank() ||
-                !host.matches(Regex("^[A-Za-z0-9.-]+$")) ||
-                uri?.scheme !in setOf("https", "http") ||
-                uri?.host.isNullOrBlank() ||
-                (uri?.scheme == "http" && uri.host !in setOf("localhost", "127.0.0.1")) ||
-                uri?.rawUserInfo != null ||
-                uri?.rawQuery != null ||
-                uri?.rawFragment != null ||
-                (uri?.rawPath?.isNotEmpty() == true)
-            ) {
-                throw BadRequestException("A valid HTTPS public URL and SMTP host are required")
-            }
-            if (request.smtpSsl && request.smtpStarttls) throw BadRequestException("Choose one SMTP TLS mode")
-            if (!request.smtpSsl && !request.smtpStarttls && !environment.activeProfiles.contains("ci")) {
-                throw BadRequestException("SMTP TLS is required")
-            }
+        validateMailEndpoint(host, base)
+        if (request.smtpSsl && request.smtpStarttls) throw BadRequestException("Choose one SMTP TLS mode")
+        if (!request.smtpSsl && !request.smtpStarttls && !environment.activeProfiles.contains("ci")) {
+            throw BadRequestException("SMTP TLS is required")
         }
         if (request.selfRegistrationEnabled && !request.mailEnabled) {
             throw BadRequestException("Configure and enable mail before opening registration")
         }
         return Triple(host, from, base)
+    }
+
+    private fun validateMailEndpoint(host: String, base: String) {
+        val uri = runCatching { URI(base) }.getOrNull()
+        if (host.isBlank() ||
+            !host.matches(Regex("^[A-Za-z0-9.-]+$")) ||
+            uri?.scheme !in setOf("https", "http") ||
+            uri?.host.isNullOrBlank() ||
+            (uri?.scheme == "http" && uri.host !in setOf("localhost", "127.0.0.1")) ||
+            uri?.rawUserInfo != null ||
+            uri?.rawQuery != null ||
+            uri?.rawFragment != null ||
+            (uri?.rawPath?.isNotEmpty() == true)
+        ) {
+            throw BadRequestException("A valid HTTPS public URL and SMTP host are required")
+        }
     }
 
     fun testMail(authorization: String?, to: String, mailer: OutboundMailer) {

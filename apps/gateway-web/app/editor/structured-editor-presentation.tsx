@@ -642,6 +642,11 @@ export function renderStructuredEditor(model: StructuredEditorModel) {
     );
   }
 
+  function isUnloadedRoot(node: DraftNode) {
+    return !loadedRootIds.includes(node.logicalId) &&
+      roots.some(root => root.logicalId === node.logicalId) && !node.content.length;
+  }
+
   /** Groups only adjacent simple siblings sharing the same parent and exact original order. */
   function renderFocusedNodes() {
     const items: React.ReactNode[] = [];
@@ -657,13 +662,25 @@ export function renderStructuredEditor(model: StructuredEditorModel) {
             (entry) => entry.node?.logicalId === node.logicalId,
           )
         : roots.indexOf(node);
+    function appendAdjacentUnits(index: number, node: DraftNode, units: CanvasUnit[], parent?: DraftNode) {
+      while (index + 1 < focusedNodes.length) {
+        const next = focusedNodes[index + 1],
+          unit = simpleUnit(next);
+        if (
+          !unit ||
+          next.kind !== node.kind ||
+          parentOf(next)?.logicalId !== parent?.logicalId ||
+          position(next, parent) !== position(units.at(-1)!.node, parent) + 1
+        )
+          break;
+        units.push(unit);
+        index++;
+      }
+      return index;
+    }
     for (let index = 0; index < focusedNodes.length; index++) {
       const node = focusedNodes[index];
-      if (
-        !loadedRootIds.includes(node.logicalId) &&
-        roots.some((root) => root.logicalId === node.logicalId) &&
-        !node.content.length
-      ) {
+      if (isUnloadedRoot(node)) {
         items.push(
           <section key={node.logicalId} className={styles.unit}>
             <button
@@ -687,19 +704,7 @@ export function renderStructuredEditor(model: StructuredEditorModel) {
         !level.mayHoldChildren &&
         !level.allowedChildKinds.length
       ) {
-        while (index + 1 < focusedNodes.length) {
-          const next = focusedNodes[index + 1],
-            unit = simpleUnit(next);
-          if (
-            !unit ||
-            next.kind !== node.kind ||
-            parentOf(next)?.logicalId !== parent?.logicalId ||
-            position(next, parent) !== position(units.at(-1)!.node, parent) + 1
-          )
-            break;
-          units.push(unit);
-          index++;
-        }
+        index = appendAdjacentUnits(index, node, units, parent);
       }
       items.push(
         units.length > 1 ? (
@@ -1790,7 +1795,8 @@ export function renderStructuredEditor(model: StructuredEditorModel) {
 
   /** Builds the same formatting/text context actions against the selected canvas. */
   function renderTextContext() {
-    return textContext ? (
+    if (!textContext) return null;
+    return (
       <EditorContextMenu
         anchor={textContext.anchor}
         label={
@@ -1867,7 +1873,7 @@ export function renderStructuredEditor(model: StructuredEditorModel) {
               ]
         }
       />
-    ) : null;
+    );
   }
 
   /** Preserves marker navigation, clipboard pinning and move/remove actions. */
@@ -1932,6 +1938,34 @@ export function renderStructuredEditor(model: StructuredEditorModel) {
           )
         }
       />
+    ) : null;
+  }
+  function renderValidationErrors() {
+    return errors.length ? (
+      <details className={styles.validation}>
+        <summary>
+          {copy("Needs attention", "Zu prüfen")} ({errors.length})
+        </summary>
+        <div role="alert">
+          {notes.length && editable ? (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void normalizeEndnotes()}
+            >
+              {copy(
+                "Move footnotes to the constitution’s end",
+                "Fußnoten ans Verfassungsende verschieben",
+              )}
+            </button>
+          ) : null}
+          <ul>
+            {[...new Set(errors)].map((error) => (
+              <li key={error}>{error}</li>
+            ))}
+          </ul>
+        </div>
+      </details>
     ) : null;
   }
   return (
@@ -2012,32 +2046,7 @@ export function renderStructuredEditor(model: StructuredEditorModel) {
                     : ui.editor.structurededitor.sourceSnapshot,
                 )}
           </p>
-          {errors.length ? (
-            <details className={styles.validation}>
-              <summary>
-                {copy("Needs attention", "Zu prüfen")} ({errors.length})
-              </summary>
-              <div role="alert">
-                {notes.length && editable ? (
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => void normalizeEndnotes()}
-                  >
-                    {copy(
-                      "Move footnotes to the constitution’s end",
-                      "Fußnoten ans Verfassungsende verschieben",
-                    )}
-                  </button>
-                ) : null}
-                <ul>
-                  {[...new Set(errors)].map((error) => (
-                    <li key={error}>{error}</li>
-                  ))}
-                </ul>
-              </div>
-            </details>
-          ) : null}
+          {renderValidationErrors()}
           {mode === "changes" ? (
             renderChanges()
           ) : mode === "preview" ? (

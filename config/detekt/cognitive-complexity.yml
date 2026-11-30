@@ -4,9 +4,9 @@ complexity:
   active: true
   CognitiveComplexMethod:
     active: true
-    # detekt reports scores >= threshold; 21 therefore permits a maximum of 20,
+    # detekt reports scores >= threshold; 16 therefore permits a maximum of 15,
     # matching SonarJS's rule, which reports scores > its configured maximum.
-    threshold: 21
+    threshold: 16
 
 repository-complexity:
   active: true

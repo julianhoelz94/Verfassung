@@ -3,6 +3,16 @@ import { randomUUID } from 'node:crypto';
 // Focused browser fixture. Persistence and rollback contracts are tested against PostgreSQL in DocumentApiTest.
 export function editorDocuments() {
   const documents = new Map(), attachments = new Map(), receipts = new Map();
+  async function uploadLibraryDocument(req) {
+    const chunks = []; for await (const chunk of req) chunks.push(chunk);
+    const form = await new Response(Buffer.concat(chunks), { headers: { 'content-type': req.headers['content-type'] } }).formData();
+    const body = JSON.parse(await form.get('metadata').text());
+    if (receipts.has(body.operationId)) return Response.json(receipts.get(body.operationId), { status: 201 });
+    const document = makeDocument(body, form.get('file'));
+    documents.set(document.id, document); receipts.set(body.operationId, document);
+    return Response.json(document, { status: 201 });
+  }
+
   async function libraryResponse(req, method, url) {
     const path = url.pathname;
     if (path === '/api/document/library/documents' && method === 'GET') {
@@ -20,13 +30,7 @@ export function editorDocuments() {
       return Response.json(document ?? { error: 'not_found' }, { status: document ? 200 : 404 });
     }
     if (path === '/api/document/library/documents' && method === 'POST') {
-      const chunks = []; for await (const chunk of req) chunks.push(chunk);
-      const form = await new Response(Buffer.concat(chunks), { headers: { 'content-type': req.headers['content-type'] } }).formData();
-      const body = JSON.parse(await form.get('metadata').text());
-      if (receipts.has(body.operationId)) return Response.json(receipts.get(body.operationId), { status: 201 });
-      const document = makeDocument(body, form.get('file'));
-      documents.set(document.id, document); receipts.set(body.operationId, document);
-      return Response.json(document, { status: 201 });
+      return uploadLibraryDocument(req);
     }
   }
   return async function response(req, method, url) {

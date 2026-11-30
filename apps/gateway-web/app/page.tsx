@@ -117,11 +117,7 @@ export default async function Page() {
                     <p className="muted">{country.constitutions.map((item) => item.title).join(' · ')}</p>
                   ) : null}
                   <div className="card-meta">
-                    {tipVersion ? (
-                      <Badge tone="accent"><T value={ui.page.latest} />{" "}{tipVersion.versionLabel}</Badge>
-                    ) : summary.latestVersionLabel ? (
-                      <Badge tone="accent"><T value={ui.page.latest} />{" "}{summary.latestVersionLabel}</Badge>
-                    ) : null}
+                    {latestVersionBadge(tipVersion, summary.latestVersionLabel)}
                     <span>
                       {summary.versionCount} <T value={summary.versionCount === 1 ? ui.page.version : ui.page.versions} />
                     </span>
@@ -212,4 +208,9 @@ async function loadHomepageStatistics(details: CountryDetail[]) {
   const recentTop = newestChanges(recent, 5);
 
   return { versionCount, articleCount, amendmentCount, articlesByCountry, recentTop };
+}
+
+function latestVersionBadge(tipVersion: { versionLabel: string } | undefined, fallback: CountrySummary['latestVersionLabel']) {
+  if (!tipVersion && !fallback) return null;
+  return <Badge tone="accent"><T value={ui.page.latest} />{" "}{tipVersion ? tipVersion.versionLabel : fallback}</Badge>;
 }

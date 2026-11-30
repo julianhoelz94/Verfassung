@@ -50,15 +50,22 @@ function MenuSectionList({
   );
 }
 
+function setupMenuSections(user: NavUser | null): MenuSection[] {
+  if (!user) return [];
+  return [
+    { id: 'identity', identity: user, links: [] },
+    { id: 'account', links: [{ href: '/setup', label: 'Continue setup', message: reviewUi.resumeSetup }] },
+  ];
+}
+
 export function SiteHeader({ user, identityUnavailable = false, needsReviewCount = 0, anonymousBrowsingAllowed = true, setupInProgress = false }: SiteHeaderProps) {
   const t = useTranslation();
   const pathname = usePathname();
   const query = useSearchParams().toString();
   const links = setupInProgress ? [] : primaryNavLinks(user, false, anonymousBrowsingAllowed);
-  const sections: MenuSection[] = setupInProgress ? user ? [
-    { id: 'identity', identity: user, links: [] },
-    { id: 'account', links: [{ href: '/setup', label: 'Continue setup', message: reviewUi.resumeSetup }] },
-  ] : [] : menuSections(user, false, needsReviewCount, anonymousBrowsingAllowed);
+  const sections = setupInProgress
+    ? setupMenuSections(user)
+    : menuSections(user, false, needsReviewCount, anonymousBrowsingAllowed);
   const versionId = versionIdFromPath(pathname);
   const country = versionId ? countryFromPath(pathname) : undefined;
   const continuousReader = Boolean(versionId);

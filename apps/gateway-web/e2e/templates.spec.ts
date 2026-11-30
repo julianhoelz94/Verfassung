@@ -85,30 +85,7 @@ for (const locale of ['en', 'de'])
       ]) {
         await expectSettingsTemplateSpacing(page, request, route);
       }
-      await page.goto('/admin/settings');
-      await page.locator('#mailFrom').evaluate((input) => {
-        const label = input.closest('.field')?.querySelector('label');
-        if (label)
-          label.textContent =
-            'Absenderadresse für Nachrichten und Benachrichtigungen mit einem besonders langen Feldnamen';
-      });
-      const controls = await page.locator('.form-grid input').evaluateAll((inputs) =>
-        inputs.map((input) => {
-          const rect = input.getBoundingClientRect();
-          const label = input.closest('.field')?.querySelector('label')?.getBoundingClientRect();
-          return { x: rect.x, right: rect.right, y: rect.y, labelX: label?.x };
-        }),
-      );
-      expect(controls.length).toBeGreaterThan(2);
-      for (const control of controls) expect(control.x).toBeCloseTo(control.labelX!, 0);
-      if (width >= 640) {
-        for (let i = 0; i + 1 < controls.length; i += 2) expect(controls[i].y).toBeCloseTo(controls[i + 1].y, 0);
-      } else {
-        for (const control of controls) {
-          expect(control.x).toBeCloseTo(controls[0].x, 0);
-          expect(control.right).toBeCloseTo(controls[0].right, 0);
-        }
-      }
+      await expectSettingsControlAlignment(page, width);
     }
     await page.goto('/account');
     await expect(page.locator('#passkey-password')).toBeVisible();
@@ -165,3 +142,30 @@ for (const locale of ['en', 'de'])
       await challenged.close();
     }
   });
+
+async function expectSettingsControlAlignment(page: Page, width: number) {
+  await page.goto('/admin/settings');
+  await page.locator('#mailFrom').evaluate((input) => {
+    const label = input.closest('.field')?.querySelector('label');
+    if (label)
+      label.textContent =
+        'Absenderadresse für Nachrichten und Benachrichtigungen mit einem besonders langen Feldnamen';
+  });
+  const controls = await page.locator('.form-grid input').evaluateAll((inputs) =>
+    inputs.map((input) => {
+      const rect = input.getBoundingClientRect();
+      const label = input.closest('.field')?.querySelector('label')?.getBoundingClientRect();
+      return { x: rect.x, right: rect.right, y: rect.y, labelX: label?.x };
+    }),
+  );
+  expect(controls.length).toBeGreaterThan(2);
+  for (const control of controls) expect(control.x).toBeCloseTo(control.labelX!, 0);
+  if (width >= 640) {
+    for (let i = 0; i + 1 < controls.length; i += 2) expect(controls[i].y).toBeCloseTo(controls[i + 1].y, 0);
+  } else {
+    for (const control of controls) {
+      expect(control.x).toBeCloseTo(controls[0].x, 0);
+      expect(control.right).toBeCloseTo(controls[0].right, 0);
+    }
+  }
+}

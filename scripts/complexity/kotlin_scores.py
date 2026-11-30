@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[2]
-LIMIT = 20
+LIMIT = 15
 FILE_LIMIT = 100
 REPORT = ROOT / "build/reports/complexity/kotlin/all.xml"
 BASELINE = ROOT / "config/detekt/cognitive-complexity-scores.json"

@@ -1,4 +1,8 @@
-import type { Amendment, VersionSummary } from "../../../lib/api";
+import {
+  listSnapshotUnits,
+  type Amendment,
+  type VersionSummary,
+} from "../../../lib/api";
 import {
   historySnapshotAliases,
   historyPassageScope,
@@ -27,6 +31,8 @@ import {
   type ViewerQuery,
   type ViewerModel,
 } from "./load-viewer";
+import { loadPassageVersions } from "./passage-versions";
+import { PassageRevisionCard } from "./PassageRevisionCard";
 import { PassageChange } from "./PassageChange";
 import { ReaderIcon } from "../ReaderIcon";
 import { loadPassageWording } from "./passage-wording";
@@ -70,21 +76,47 @@ async function historyPageState(model: ViewerModel, query: ViewerQuery) {
     );
 
   const t = (en: string, de: string) => (locale === "de" ? de : en);
-  const scopeState = await historyPassageScope(query, knownSource);
+  const sourceUnits =
+    query.passage && query.sourceVersion && knownSource(query.sourceVersion)
+      ? listSnapshotUnits(query.sourceVersion)
+      : undefined;
+  const loadUnits = (id: string) =>
+    id === query.sourceVersion && sourceUnits
+      ? sourceUnits
+      : listSnapshotUnits(id);
+  const [scopeState, passageVersions] = await Promise.all([
+    historyPassageScope(query, knownSource, loadUnits),
+    query.passage
+      ? loadPassageVersions(
+          versions,
+          query.passage,
+          amendments ?? [],
+          loadUnits,
+        )
+      : undefined,
+  ]);
   const { scope, scopeLabel } = scopeState;
+  const records = passageVersions?.scopedAmendments ?? amendments ?? [];
+  for (const id of passageVersions?.passageIds ?? []) scope.add(id);
   const ancestryUnavailable = query.passage
-    ? await expandHistoryPassageScope(amendments ?? [], scope)
+    ? await expandHistoryPassageScope(records, scope)
     : false;
-  const scopeUnavailable = scopeState.scopeUnavailable || ancestryUnavailable;
+  const scopeUnavailable =
+    scopeState.scopeUnavailable ||
+    ancestryUnavailable ||
+    passageVersions?.unavailable;
   const items = constitutionHistory(
     owner,
     constitution.id,
     versions,
-    amendments ?? [],
+    records,
     events ?? [],
     scope,
+    passageVersions?.revisions,
   );
-  let visible = items.filter((item) => matchesHistoryFilters(item, query));
+  let visible = query.passage
+    ? items
+    : items.filter((item) => matchesHistoryFilters(item, query));
   if (query.passage) {
     const changes = visible.flatMap(
       (item) =>
@@ -231,19 +263,60 @@ function renderHistory(state: HistoryState) {
         historyHref={base}
         wiki={model.wiki}
         details={model.details}
-        navigation={navigation}
+        navigation={query.passage ? null : navigation}
       >
         {historyHeading(state)}
-        {historyControls(state)}
-        {amendments === null || events === null || scopeUnavailable ? (
+        {query.passage ? null : historyControls(state)}
+        {amendments === null ||
+        (!query.passage && events === null) ||
+        scopeUnavailable ? (
           <p role="status">
-            {t(
-              "Some history could not be loaded. Reload to try again.",
-              "Ein Teil der Geschichte konnte nicht geladen werden. Laden Sie die Seite erneut.",
-            )}
+            {query.passage
+              ? t(
+                  "The published history for this passage is incomplete.",
+                  "Die veröffentlichte Geschichte dieser Passage ist unvollständig.",
+                )
+              : t(
+                  "Some history could not be loaded. Reload to try again.",
+                  "Ein Teil der Geschichte konnte nicht geladen werden. Laden Sie die Seite erneut.",
+                )}
           </p>
         ) : null}
         {historyEvents(state)}
+        {query.passage &&
+        !state.visible.length &&
+        !scopeUnavailable &&
+        amendments !== null ? (
+          <p>
+            {t(
+              "No changes were found in the published history of this passage.",
+              "In der veröffentlichten Geschichte dieser Passage wurden keine Änderungen gefunden.",
+            )}
+          </p>
+        ) : null}
+        {query.passage &&
+        (amendments ?? []).some((a) =>
+          a.changes.some(
+            (c) => !c.beforeRef?.logicalId && !c.afterRef?.logicalId,
+          ),
+        ) ? (
+          <p role="status">
+            {t(
+              "Some older amendments do not identify the passage they changed.",
+              "Einige ältere Änderungen geben die betroffene Passage nicht an.",
+            )}{" "}
+            <a href={state.base + "?kind=amendment"}>
+              {t("View all amendments", "Alle Änderungen ansehen")}
+            </a>
+          </p>
+        ) : null}
+        {query.passage && state.source ? (
+          <p>
+            <a href={state.source}>
+              ← {t("Back to viewer", "Zurück zur Ansicht")}
+            </a>
+          </p>
+        ) : null}
       </ConstitutionViewer>
     </FullWidthPage>
   );
@@ -253,7 +326,6 @@ function historyHeading({
   query,
   t,
   scopeLabel,
-  source,
   viewed,
   labels,
 }: HistoryState) {
@@ -273,12 +345,7 @@ function historyHeading({
               "Entdecken Sie rechtliche Fassungen, die Änderungen dazwischen und prägende Ereignisse.",
             )}
       </p>
-      {source ? (
-        <p>
-          <a href={source}>← {t("Back to viewer", "Zurück zur Ansicht")}</a>
-        </p>
-      ) : null}
-      {viewed ? (
+      {viewed && !query.passage ? (
         <div className={styles.context}>
           <div>
             <p className={styles.eyebrow}>
@@ -347,9 +414,7 @@ function historyControls({
 }: HistoryState) {
   return (
     <>
-      {!query.passage ? (
-        historyStats(versions, amendments, model, t)
-      ) : null}
+      {historyStats(versions, amendments, model, t)}
       {versions.length > 1 ? (
         <details className={styles.picker}>
           <summary>
@@ -403,22 +468,8 @@ function historyControls({
             <input
               type="hidden"
               name="return"
-              value={historyHref(
-                owner,
-                constitution.id,
-                viewed ?? undefined,
-                query.passage
-                  ? {
-                      passage: query.passage,
-                      sourceVersion: query.sourceVersion ?? "",
-                      sourceAnchor: query.sourceAnchor ?? "",
-                    }
-                  : undefined,
-              )}
+              value={historyHref(owner, constitution.id, viewed ?? undefined)}
             />
-            {query.passage ? (
-              <input type="hidden" name="passage" value={query.passage} />
-            ) : null}
             <p>
               <button type="submit">
                 {t("Compare versions", "Fassungen vergleichen")} →
@@ -426,22 +477,6 @@ function historyControls({
             </p>
           </form>
         </details>
-      ) : null}
-      {query.passage &&
-      (amendments ?? []).some((a) =>
-        a.changes.some(
-          (c) => !c.beforeRef?.logicalId && !c.afterRef?.logicalId,
-        ),
-      ) ? (
-        <p role="status">
-          {t(
-            "Some legacy amendment records have no exact passage mapping and are excluded from this passage filter.",
-            "Einige ältere Änderungseinträge besitzen keine genaue Passagenzuordnung und werden in diesem Passagenfilter nicht angezeigt.",
-          )}{" "}
-          <a href={base + "?kind=amendment"}>
-            {t("View all amendments", "Alle Änderungen ansehen")}
-          </a>
-        </p>
       ) : null}
       <form className={styles.filters} action={base}>
         {Object.entries(query)
@@ -506,7 +541,7 @@ function historyEvents(state: HistoryState) {
           </section>
         ))}
       </div>
-      {!visible.length ? (
+      {!visible.length && !state.query.passage ? (
         <p>
           {t(
             "No published events match these filters.",
@@ -543,6 +578,18 @@ function historyEvent(
     currentHref,
   }: HistoryState,
 ) {
+  if (item.revision && item.version) {
+    return (
+      <PassageRevisionCard
+        key={item.id}
+        revision={item.revision}
+        version={item.version}
+        owner={owner}
+        returnTo={currentHref}
+        t={t}
+      />
+    );
+  }
   const marker = historyItemMarker(viewed, item, aliases);
   return (
     <article

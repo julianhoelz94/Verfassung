@@ -6,6 +6,12 @@ import type {
 } from "./api";
 import { snapshotVersionId } from "./reading";
 import type { ViewerLocation } from "./constitution-viewer";
+import type { ConsolidatedPassage } from "./consolidated-comparison";
+
+export type PassageRevision = {
+  previous: VersionSummary;
+  changes: ConsolidatedPassage[];
+};
 
 export type ConstitutionHistoryItem = {
   id: string;
@@ -16,6 +22,7 @@ export type ConstitutionHistoryItem = {
   href: string;
   amendment?: Amendment;
   version?: VersionSummary;
+  revision?: PassageRevision;
 };
 
 /** Keep each year's chronological events together, including records without a known date. */
@@ -47,20 +54,22 @@ export function constitutionHistory(
   amendments: Amendment[],
   events: ConstitutionLifecycleEvent[],
   scope: ReadonlySet<string>,
+  revisions: ReadonlyMap<string, PassageRevision> = new Map(),
 ): ConstitutionHistoryItem[] {
   const base = `${owner}/constitutions/${constitutionId}`;
   return [
-    ...(!scope.size
-      ? versions.map((v) => ({
-          id: snapshotVersionId(v),
-          kind: "version" as const,
-          date: v.effectiveDate ?? "",
-          title: v.versionLabel,
-          summary: v.publicationComment,
-          href: `${owner}/versions/${snapshotVersionId(v)}`,
-          version: v,
-        }))
-      : []),
+    ...versions
+      .filter((v) => !scope.size || revisions.has(v.id))
+      .map((v) => ({
+        id: snapshotVersionId(v),
+        kind: "version" as const,
+        date: v.effectiveDate ?? "",
+        title: v.versionLabel,
+        summary: v.publicationComment,
+        href: `${owner}/versions/${snapshotVersionId(v)}`,
+        version: v,
+        revision: revisions.get(v.id),
+      })),
     ...amendments
       .filter(
         (a) => !scope.size || a.changes.some((c) => passageMatches(c, scope)),

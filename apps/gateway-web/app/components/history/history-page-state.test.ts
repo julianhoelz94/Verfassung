@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { Amendment } from "../../../lib/api";
-import { getVersion, listAllUnits, resolveUnit } from "../../../lib/api";
+import { getVersion, listSnapshotUnits, resolveUnit } from "../../../lib/api";
 import {
   article,
   countryFixture,
@@ -18,7 +18,7 @@ import {
 vi.mock("../../../lib/api", () => ({
   resolveUnit: vi.fn(),
   getVersion: vi.fn(),
-  listAllUnits: vi.fn(),
+  listSnapshotUnits: vi.fn(),
 }));
 beforeEach(() => vi.resetAllMocks());
 const amendment = (ids: string[]): Amendment => ({
@@ -114,7 +114,7 @@ it("does not resolve external or malformed bookmarks and already-known snapshot 
 });
 
 it("includes the pinned root's logical descendants without borrowing another passage's identity", async () => {
-  vi.mocked(listAllUnits).mockResolvedValue([
+  vi.mocked(listSnapshotUnits).mockResolvedValue([
     {
       ...article("root", "1", "Text"),
       title: "Assembly",
@@ -141,7 +141,7 @@ it("includes the pinned root's logical descendants without borrowing another pas
 });
 
 it("resolves a nested label and reports unavailable content while retaining the requested scope", async () => {
-  vi.mocked(listAllUnits).mockResolvedValue([]);
+  vi.mocked(listSnapshotUnits).mockResolvedValue([]);
   vi.mocked(resolveUnit).mockResolvedValue({
     logicalId: "leaf",
     pathLabels: ["Article 1", "Sentence 2"],
@@ -155,7 +155,7 @@ it("resolves a nested label and reports unavailable content while retaining the 
   const unresolved = await historyPassageScope(query, () => true);
   expect(unresolved.scopeUnavailable).toBe(true);
   expect([...unresolved.scope]).toEqual(["leaf"]);
-  vi.mocked(listAllUnits).mockRejectedValue(new Error("Unavailable"));
+  vi.mocked(listSnapshotUnits).mockRejectedValue(new Error("Unavailable"));
   expect((await historyPassageScope(query, () => true)).scopeUnavailable).toBe(
     true,
   );
@@ -170,7 +170,7 @@ it("does not query an unvalidated source snapshot", async () => {
       )
     ).scope,
   ]).toEqual(["leaf"]);
-  expect(listAllUnits).not.toHaveBeenCalled();
+  expect(listSnapshotUnits).not.toHaveBeenCalled();
 });
 
 it("marks comparison endpoints through their legal aliases without marking either as the current reader", () => {

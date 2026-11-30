@@ -77,7 +77,7 @@ export function ConstitutionViewer({
       return readReaderPreferences(null);
     }
   }, [snapshot]);
-  const contents = preferences.navigation;
+  const contents = Boolean(navigation) && preferences.navigation;
   const [panel, setPanel] = useState<ViewerPanel | null>(
     initialPanel ?? null,
   );
@@ -131,17 +131,19 @@ export function ConstitutionViewer({
           as="nav"
           label={t({ en: "Constitution viewer", de: "Verfassungsansicht" })}
         >
-          <button
-            className={styles.tool}
-            aria-expanded={contents}
-            aria-controls="constitution-contents"
-            onClick={() =>
-              saveReaderPreferences({ ...preferences, navigation: !contents })
-            }
-          >
-            <ReaderIcon name="contents" />
-            {t({ en: "Contents", de: "Inhalt" })}
-          </button>
+          {navigation && (
+            <button
+              className={styles.tool}
+              aria-expanded={contents}
+              aria-controls="constitution-contents"
+              onClick={() =>
+                saveReaderPreferences({ ...preferences, navigation: !contents })
+              }
+            >
+              <ReaderIcon name="contents" />
+              {t({ en: "Contents", de: "Inhalt" })}
+            </button>
+          )}
           <a
             className={styles.tool}
             href={mode === "compare" ? "#comparison" : readHref}

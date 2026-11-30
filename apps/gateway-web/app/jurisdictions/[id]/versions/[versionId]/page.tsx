@@ -36,15 +36,15 @@ export default async function JurisdictionVersionPage({ params }: { params: Prom
   const changeByArticle = indexArticleChanges(amendments);
   const publications = line.map(item => ({ id: item.id, snapshotId: snapshotVersionId(item), versionLabel: item.versionLabel, effectiveDate: item.effectiveDate }));
   if (!publications.some(item => item.snapshotId === versionId)) publications.splice(Math.max(0, index), 0, { id: version.id, snapshotId: versionId, versionLabel: version.versionLabel + ' · ' + versionId.slice(0, 8), effectiveDate: version.effectiveDate });
-  return <FullWidthPage template="reader"><ContentTranslationRegion sourceLanguage={snapshot.languageCode}>
+  return <FullWidthPage template="reader"><ContentTranslationRegion sourceLanguage={snapshot.languageCode} placement="reader-toolbar">
     <VersionReader jurisdictionId={id} versionId={versionId} articles={articles} outline={outline ?? constitution.contentOutline} language={snapshot.languageCode}
       changeByArticle={changeByArticle} unchangedSinceLabel={previous?.versionLabel}
       context={{ constitutionId: constitution.id, title: constitution.title, jurisdictionName: detail.jurisdiction.name, versionLabel: version.versionLabel, publications,
         overviewHref: `/jurisdictions/${id}/constitutions/${constitution.id}?view=wiki`, comparisonHref: `/jurisdictions/${id}/compare`,
         editWikiHref: canEdit ? `/editor/wiki/constitution/${constitution.id}?jurisdictionId=${id}` : undefined,
         wikiState: wiki ? 'published' : wikiUnavailable ? 'unavailable' : 'empty' }}
-      breadcrumbs={<Breadcrumbs items={[{ href: '/jurisdictions', label: <T value={migrationUi.jurisdictions} /> }, ...detail.ancestors.map(item => ({ href: `/jurisdictions/${item.id}`, label: item.name })), { href: `/jurisdictions/${id}`, label: detail.jurisdiction.name }, { label: constitution.title }]} />}
-      wiki={wiki ? <ContentTranslationRegion sourceLanguage="auto" compact><WikiContent page={wiki} /></ContentTranslationRegion> : undefined}
+      breadcrumbs={<Breadcrumbs items={[{ href: '/jurisdictions', label: <T value={migrationUi.jurisdictions} /> }, ...detail.ancestors.map(item => ({ href: `/jurisdictions/${item.id}`, label: item.name })), { href: `/jurisdictions/${id}`, label: detail.jurisdiction.name }]} />}
+      wiki={wiki ? <ContentTranslationRegion sourceLanguage="auto" placement="compact"><WikiContent page={wiki} /></ContentTranslationRegion> : undefined}
       details={<ReaderDetails constitution={constitution} jurisdictionName={detail.jurisdiction.name} version={version} snapshot={snapshot} locale={locale} sourceEvidence={snapshot.sourceEvidence} canEditSource={canEdit && snapshotVersionId(version) === versionId}>
         <p><a href={`/jurisdictions/${id}`}><T value={migrationUi.jurisdictions} /></a></p><p><a href={`/jurisdictions/${id}/constitutions/${constitution.id}?kind=amendment`}><T value={migrationUi.amendmentRegister} /></a></p><VersionDocuments compact constitutionId={constitution.id} versionId={versionId} legalVersionId={snapshot.legalVersionId ?? snapshot.id} />
       </ReaderDetails>}

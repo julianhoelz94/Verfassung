@@ -19,6 +19,7 @@ import { ReaderComparison } from './ReaderComparison';
 import { ReaderIcon, type ReaderIconName } from './ReaderIcon';
 import { ReaderArticle } from './ReaderArticle';
 import styles from './VersionReader.module.css';
+import { ReaderTranslationControl } from './ContentTranslationControlSlot';
 import { WikiPanel } from './WikiPanel';
 import { PageBreadcrumbs, PageChromeSurface, PageContentsBody, PageContentsLayout, PageContentsNavigation, PageMenuBar, PageMenuFrame, PageMenuDivider } from './layout/PageChrome';
 import { useKeepContentsVisible, usePageChromeMetrics } from './layout/usePageChromeMetrics';
@@ -146,7 +147,7 @@ function useReaderSurface({ code, jurisdictionId, versionId, articles, outline, 
     setMatchIndex(index); highlightReaderMatches(matches.current, index); matches.current[index].element.scrollIntoView?.({ block: 'center' });
   }
   function tool(name: NonNullable<typeof panel>, icon: ReaderIconName, label: string) {
-    return <button type="button" className={styles.tool} aria-label={label} data-reader-trigger={name} aria-expanded={panel === name} aria-controls={panel === name ? 'reader-' + name : undefined} onClick={() => togglePanel(name)}><ReaderIcon name={icon} /><span className={name === 'wiki' ? undefined : name === 'search' || name === 'compare' ? styles.contextToolName : styles.toolName}>{label}</span></button>;
+    return <button type="button" className={styles.tool} aria-label={label} data-reader-trigger={name} aria-expanded={panel === name} aria-controls={panel === name ? 'reader-' + name : undefined} onClick={() => togglePanel(name)}><ReaderIcon name={icon} /><span className={name === 'search' || name === 'compare' ? styles.contextToolName : styles.toolName}>{label}</span></button>;
   }
   function renderNode(node: OrderedNode, element: OrderedNodeElement) {
     return cloneElement(element, { tabIndex: -1, className: [element.props.className, sentenceKinds.has(node.kind) ? styles.sentence : undefined].filter(Boolean).join(' ') });
@@ -223,7 +224,7 @@ function renderReaderSurface(model: ReaderSurfaceModel) {
 /** Render menu controls and preference selectors using the same model callbacks and native details elements. */
 function readerToolbar(model: ReaderSurfaceModel) {
   const { historyLink, t, preferences, updatePreferences, tool, context, editorial, panel, togglePanel, details, menu, setMenu, sentenceKinds, flowing, depth, setDepth, setExpanded, labels } = model;
-  return <PageMenuBar compact role="toolbar" label={t(ui.accessibility.readingOptions)}>
+  return <PageMenuBar compact className={styles.toolbar} role="toolbar" label={t(ui.accessibility.readingOptions)}>
         <button type="button" className={styles.tool} aria-label={t(preferences.navigation ? copy.hideContents : copy.showContents)} aria-expanded={preferences.navigation} aria-controls="reader-contents" onClick={() => updatePreferences({ navigation: !preferences.navigation })}><ReaderIcon name="contents" /><span className={styles.toolName}>{t(copy.contents)}</span></button>
         <PageMenuDivider />
         <button type="button" className={styles.tool} aria-pressed={!panel} aria-label={t({en:'Read',de:'Lesen'})} onClick={() => togglePanel(null)}><ReaderIcon name="book" /><span className={styles.toolName}><T value={{en:'Read',de:'Lesen'}} /></span></button>
@@ -231,6 +232,7 @@ function readerToolbar(model: ReaderSurfaceModel) {
         {historyLink ? <a className={styles.tool} href={historyLink} aria-label={t({en:'History',de:'Geschichte'})}><ReaderIcon name="history" /><span className={styles.toolName}><T value={{en:'History',de:'Geschichte'}} /></span></a> : null}
         <span className={styles.spacer} />
         {tool('search', 'search', t(copy.find))}
+        <ReaderTranslationControl />
         {context ? tool('compare', 'compare', t(copy.compare)) : null}
         {editorial ? <button type="button" className={styles.tool} aria-label={t(ui.countries.code.versions.versionid.page.editThisConstitution)} aria-expanded={panel === 'edit'} data-reader-trigger="edit" aria-controls={panel === 'edit' ? 'reader-edit' : undefined} onClick={() => togglePanel('edit')}><ReaderIcon name="edit" /><span className={styles.contextToolName}>{t(copy.edit)}</span></button> : null}
         {details ? <details className={styles.menuWrap} data-reader-menu open={menu === 'details'}><summary role="button" className={styles.tool} aria-label={t(copy.details)} aria-expanded={menu === 'details'} data-reader-trigger="details" onClick={event => { event.preventDefault(); setMenu(menu === 'details' ? null : 'details'); }}><ReaderIcon name="details" /><span className={styles.toolName}>{t(copy.details)}</span></summary><div className={styles.menu}>{details}</div></details> : null}

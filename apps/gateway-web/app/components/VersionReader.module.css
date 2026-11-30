@@ -52,6 +52,7 @@
 .empty { padding:20px var(--gutter); }
 .viewer [hidden] { display:none!important; }
 @media (max-width:680px) {
+  .toolbar > :not(.spacer) { flex-shrink:0; }
   .title h1 { font-size:var(--text-2xl); }
   .publications label { flex-basis:100px; }
   .comparison { padding:16px; }

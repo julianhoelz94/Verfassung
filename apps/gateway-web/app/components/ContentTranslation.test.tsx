@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount, click, button } from '../../test/dom';
 import { translateContentAction } from '../content-translation/actions';
 import { ContentTranslation } from './ContentTranslation';
+import { ReaderTranslationControl } from './ContentTranslationControlSlot';
 import { WikiPanel } from './WikiPanel';
 import { getByRole } from '@testing-library/dom';
 vi.mock('next/navigation', () => ({ usePathname: () => '/countries/XA' }));
@@ -47,9 +48,22 @@ describe('content translation preserves consent and the source', () => {
   it('does not send content already authored in the selected language', async () => {
     await show({ alwaysTranslate: true, sourceLanguage: 'en-GB' }); expect(translateContentAction).not.toHaveBeenCalled(); expect(view.host.querySelector('button')).toBeNull();
   });
+  it('keeps an unavailable reader translation discoverable by keyboard without sending text', async () => {
+    view = await mount(<ContentTranslation placement="reader-toolbar" sourceLanguage="de" authenticated enabled={false} alwaysTranslate>
+      <div role="toolbar"><ReaderTranslationControl /></div>{content}
+    </ContentTranslation>);
+    const toolbar = getByRole(view.host, 'toolbar');
+    const control = getByRole(toolbar, 'button', { name: 'Content translation is currently unavailable.' });
+    expect(control.getAttribute('aria-disabled')).toBe('true');
+    expect(control.textContent).toBe('');
+    control.focus();
+    expect(document.activeElement).toBe(control);
+    await click(control);
+    expect(translateContentAction).not.toHaveBeenCalled();
+  });
   it('places the compact Wiki control in its header and restores the exact source', async () => {
     vi.mocked(translateContentAction).mockResolvedValue(['Translated wording']);
-    view = await mount(<WikiPanel id="wiki" title="About this place" onClose={vi.fn()}><ContentTranslation compact sourceLanguage="de" authenticated enabled alwaysTranslate={false}>{content}</ContentTranslation></WikiPanel>);
+    view = await mount(<WikiPanel id="wiki" title="About this place" onClose={vi.fn()}><ContentTranslation placement="compact" sourceLanguage="de" authenticated enabled alwaysTranslate={false}>{content}</ContentTranslation></WikiPanel>);
     const control = getByRole(view.host, 'button', { name: 'Translate this content', exact: true });
     expect(control.textContent).toBe('');
     expect(control.parentElement?.querySelector('[role=tooltip]')?.textContent).toBe('Translate this content');
@@ -61,7 +75,7 @@ describe('content translation preserves consent and the source', () => {
     expect(translateContentAction).toHaveBeenCalledTimes(1);
   });
   it('offers an accessible compact sign-in link without sending anonymous Wiki text', async () => {
-    view = await mount(<ContentTranslation compact sourceLanguage="auto" authenticated={false} enabled alwaysTranslate={false}>{content}</ContentTranslation>);
+    view = await mount(<ContentTranslation placement="compact" sourceLanguage="auto" authenticated={false} enabled alwaysTranslate={false}>{content}</ContentTranslation>);
     const link = view.host.querySelector('a');
     expect(link?.getAttribute('aria-label')).toBe('Log in to translate this content.');
     expect(link?.getAttribute('href')).toBe('/login');

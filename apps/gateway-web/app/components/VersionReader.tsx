@@ -147,7 +147,7 @@ function useReaderSurface({ code, jurisdictionId, versionId, articles, outline, 
     setMatchIndex(index); highlightReaderMatches(matches.current, index); matches.current[index].element.scrollIntoView?.({ block: 'center' });
   }
   function tool(name: NonNullable<typeof panel>, icon: ReaderIconName, label: string) {
-    return <button type="button" className={styles.tool} aria-label={label} data-reader-trigger={name} aria-expanded={panel === name} aria-controls={panel === name ? 'reader-' + name : undefined} onClick={() => togglePanel(name)}><ReaderIcon name={icon} /><span className={name === 'wiki' ? undefined : name === 'search' || name === 'compare' ? styles.contextToolName : styles.toolName}>{label}</span></button>;
+    return <button type="button" className={styles.tool} aria-label={label} data-reader-trigger={name} aria-expanded={panel === name} aria-controls={panel === name ? 'reader-' + name : undefined} onClick={() => togglePanel(name)}><ReaderIcon name={icon} /><span className={name === 'search' || name === 'compare' ? styles.contextToolName : styles.toolName}>{label}</span></button>;
   }
   function renderNode(node: OrderedNode, element: OrderedNodeElement) {
     return cloneElement(element, { tabIndex: -1, className: [element.props.className, sentenceKinds.has(node.kind) ? styles.sentence : undefined].filter(Boolean).join(' ') });
@@ -230,19 +230,18 @@ function readerToolbar(model: ReaderSurfaceModel) {
         <button type="button" className={styles.tool} aria-pressed={!panel} aria-label={t({en:'Read',de:'Lesen'})} onClick={() => togglePanel(null)}><ReaderIcon name="book" /><span className={styles.toolName}><T value={{en:'Read',de:'Lesen'}} /></span></button>
         {context ? tool('wiki', 'wiki', t(copy.wiki)) : null}
         {historyLink ? <a className={styles.tool} href={historyLink} aria-label={t({en:'History',de:'Geschichte'})}><ReaderIcon name="history" /><span className={styles.toolName}><T value={{en:'History',de:'Geschichte'}} /></span></a> : null}
-        <div className={styles.actions}>
-          {tool('search', 'search', t(copy.find))}
-          <ReaderTranslationControl />
-          {context ? tool('compare', 'compare', t(copy.compare)) : null}
-          {editorial ? <button type="button" className={styles.tool} aria-label={t(ui.countries.code.versions.versionid.page.editThisConstitution)} aria-expanded={panel === 'edit'} data-reader-trigger="edit" aria-controls={panel === 'edit' ? 'reader-edit' : undefined} onClick={() => togglePanel('edit')}><ReaderIcon name="edit" /><span className={styles.contextToolName}>{t(copy.edit)}</span></button> : null}
-          {details ? <details className={styles.menuWrap} data-reader-menu open={menu === 'details'}><summary role="button" className={styles.tool} aria-label={t(copy.details)} aria-expanded={menu === 'details'} data-reader-trigger="details" onClick={event => { event.preventDefault(); setMenu(menu === 'details' ? null : 'details'); }}><ReaderIcon name="details" /><span className={styles.toolName}>{t(copy.details)}</span></summary><div className={styles.menu}>{details}</div></details> : null}
-          <details className={styles.menuWrap} data-reader-menu open={menu === 'preferences'}><summary role="button" className={styles.tool} aria-label={t(copy.preferences)} aria-expanded={menu === 'preferences'} data-reader-trigger="preferences" onClick={event => { event.preventDefault(); setMenu(menu === 'preferences' ? null : 'preferences'); }}><ReaderIcon name="settings" /></summary>
-            <div className={styles.menu}><ReadingPreferenceControls value={preferences} onChange={updatePreferences}>
-              {sentenceKinds.size ? <><label>{t(copy.presentation)}<select value={preferences.presentation} onChange={(event) => updatePreferences({ presentation: event.target.value as ReaderPreferences['presentation'] })}><option value="source">{t(copy.originalLayout)}</option><option value="flowing">{t(copy.flowing)}</option><option value="lines">{t(copy.lines)}</option></select></label>{flowing ? <label className={styles.check}><input type="checkbox" checked={preferences.boundaries} onChange={(event) => updatePreferences({ boundaries: event.target.checked })} />{t(copy.boundaries)}</label> : null}</> : null}
-              <label>{t(copy.detailLevel)}<select aria-label={t(copy.detailLevel)} value={depth} onChange={(event) => { setDepth(Number(event.target.value)); setExpanded(new Set()); }}>{labels.map((label, i) => <option key={i} value={i + 1}>{label}</option>)}</select></label>
-            </ReadingPreferenceControls></div>
-          </details>
-        </div>
+        <span className={styles.spacer} />
+        {tool('search', 'search', t(copy.find))}
+        <ReaderTranslationControl />
+        {context ? tool('compare', 'compare', t(copy.compare)) : null}
+        {editorial ? <button type="button" className={styles.tool} aria-label={t(ui.countries.code.versions.versionid.page.editThisConstitution)} aria-expanded={panel === 'edit'} data-reader-trigger="edit" aria-controls={panel === 'edit' ? 'reader-edit' : undefined} onClick={() => togglePanel('edit')}><ReaderIcon name="edit" /><span className={styles.contextToolName}>{t(copy.edit)}</span></button> : null}
+        {details ? <details className={styles.menuWrap} data-reader-menu open={menu === 'details'}><summary role="button" className={styles.tool} aria-label={t(copy.details)} aria-expanded={menu === 'details'} data-reader-trigger="details" onClick={event => { event.preventDefault(); setMenu(menu === 'details' ? null : 'details'); }}><ReaderIcon name="details" /><span className={styles.toolName}>{t(copy.details)}</span></summary><div className={styles.menu}>{details}</div></details> : null}
+        <details className={styles.menuWrap} data-reader-menu open={menu === 'preferences'}><summary role="button" className={styles.tool} aria-label={t(copy.preferences)} aria-expanded={menu === 'preferences'} data-reader-trigger="preferences" onClick={event => { event.preventDefault(); setMenu(menu === 'preferences' ? null : 'preferences'); }}><ReaderIcon name="settings" /></summary>
+          <div className={styles.menu}><ReadingPreferenceControls value={preferences} onChange={updatePreferences}>
+            {sentenceKinds.size ? <><label>{t(copy.presentation)}<select value={preferences.presentation} onChange={(event) => updatePreferences({ presentation: event.target.value as ReaderPreferences['presentation'] })}><option value="source">{t(copy.originalLayout)}</option><option value="flowing">{t(copy.flowing)}</option><option value="lines">{t(copy.lines)}</option></select></label>{flowing ? <label className={styles.check}><input type="checkbox" checked={preferences.boundaries} onChange={(event) => updatePreferences({ boundaries: event.target.checked })} />{t(copy.boundaries)}</label> : null}</> : null}
+            <label>{t(copy.detailLevel)}<select aria-label={t(copy.detailLevel)} value={depth} onChange={(event) => { setDepth(Number(event.target.value)); setExpanded(new Set()); }}>{labels.map((label, i) => <option key={i} value={i + 1}>{label}</option>)}</select></label>
+          </ReadingPreferenceControls></div>
+        </details>
       </PageMenuBar>;
 }
 

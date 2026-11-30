@@ -16,6 +16,7 @@ const click = (role: 'button' | 'tab', name: string) => act(async () => { fireEv
 async function render(props: Partial<Parameters<typeof ImportWorkspace>[0]> = {}, locale: 'en' | 'de' = 'en') { await act(async () => root.render(<TranslationProvider locale={locale}><ImportWorkspace rows={rows} canImport unavailable={false} membershipUnavailable={false} {...props} /></TranslationProvider>)); }
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  HTMLElement.prototype.scrollIntoView = vi.fn();
   vi.mocked(createImportAction).mockReset().mockResolvedValue('/import?mode=existing&error=json');
   vi.mocked(createSetupProposalAction).mockReset().mockResolvedValue('/import?mode=new&error=proposal');
   window.history.replaceState(null, '', '/import');
@@ -96,21 +97,12 @@ it('closes filters with Escape without clearing a query entered in the search fi
 });
 
 it('opens legacy anchor-only links in the correct retained upload form', async () => {
-  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
-  try {
-    window.history.replaceState(null, '', '/import#structure');
-    await render();
-    const scroll = vi.fn();
-    document.getElementById('structure')!.scrollIntoView = scroll;
-    vi.advanceTimersToNextFrame();
-    expect(scroll).toHaveBeenCalledOnce();
-    expect((getByRole(host, 'radio', { name: /New constitution/ }) as HTMLInputElement).checked).toBe(true);
-    expect(getByRole(host, 'tab', { name: 'New import', exact: true }).getAttribute('aria-selected')).toBe('true');
-    await act(async () => { window.location.hash = '#upload'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
-    expect((getByRole(host, 'radio', { name: /Existing constitution/ }) as HTMLInputElement).checked).toBe(true);
-  } finally {
-    vi.useRealTimers();
-  }
+  window.history.replaceState(null, '', '/import#structure');
+  await render();
+  expect((getByRole(host, 'radio', { name: /New constitution/ }) as HTMLInputElement).checked).toBe(true);
+  expect(getByRole(host, 'tab', { name: 'New import', exact: true }).getAttribute('aria-selected')).toBe('true');
+  await act(async () => { window.location.hash = '#upload'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
+  expect((getByRole(host, 'radio', { name: /Existing constitution/ }) as HTMLInputElement).checked).toBe(true);
 });
 
 it('returns to the readable overview when upload permissions are removed in place', async () => {

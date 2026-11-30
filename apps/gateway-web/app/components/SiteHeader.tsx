@@ -63,7 +63,7 @@ function setupMenuSections(user: NavUser | null): MenuSection[] {
 function HeaderSearch({ user, pathname, setupInProgress, anonymousBrowsingAllowed, inline = false }: {
   user: NavUser | null; pathname: string; setupInProgress: boolean; anonymousBrowsingAllowed: boolean; inline?: boolean;
 }) {
-  if (setupInProgress || versionIdFromPath(pathname) || (!user && !anonymousBrowsingAllowed)) return null;
+  if (setupInProgress || pathname === '/search' || versionIdFromPath(pathname) || (!user && !anonymousBrowsingAllowed)) return null;
   const position = inline ? 'inline' : 'phone';
   const search = user && canVisitAdmin(user.roles) && isAdminWorkspacePath(pathname)
     ? <AdminSettingsSearch id={`header-settings-${position}`} inline={inline} />

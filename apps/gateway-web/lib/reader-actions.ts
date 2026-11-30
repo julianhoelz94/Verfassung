@@ -3,7 +3,7 @@ import { footnoteEntries } from './footnotes';
 import { articleHeading, effectiveDisplayKind, kindByCode, nodeHeading } from './outline';
 
 export type PassageKind = 'constitution' | 'article' | 'paragraph' | 'sentence' | 'unit';
-export type Passage = { id: string; parentId?: string; kind: PassageKind; kindLabel?: string; label: string; href: string; text: string };
+export type Passage = { id: string; parentId?: string; kind: PassageKind; kindLabel?: string; label: string; href: string; copyText: () => string };
 export type ReaderActionIndex = { passages: Map<string, Passage>; references: Map<string, string>; constitution: Passage };
 
 function kindOf(kind: string, outline?: ContentOutline): PassageKind {
@@ -60,13 +60,18 @@ function legacyText(node: ContentNode, outline?: ContentOutline): string {
   return [headingFor(node.kind, node.label ?? node.number, node.title, outline), node.body,
     ...node.children.map(child => legacyText(child, outline))].filter(Boolean).join('\n');
 }
-export function readerActionIndex(articles: ArticleSummary[], versionHref: string, title: string, outline?: ContentOutline): ReaderActionIndex {
+export function readerActionIndex(articles: ArticleSummary[], versionHref: string, title: string, outline?: ContentOutline,
+  notes = footnoteEntries(articles.flatMap(article => article.content ?? []))): ReaderActionIndex {
   const passages = new Map<string, Passage>(), references = new Map<string, string>();
-  const notes = footnoteEntries(articles.flatMap(article => article.content ?? []));
   const noteLabels = new Map(notes.flatMap(note => note.logicalId ? [[note.logicalId,note.footnoteLabel ?? '*'] as const] : []));
   const bodyText = (entries: OrderedEntry[]) => originalEntriesText(bodyEntries(entries),outline,noteLabels);
+  function articleText(article: ArticleSummary) {
+    const body = article.content != null ? bodyText(article.content) : article.children?.length
+      ? article.children.map(node => legacyText(node, outline)).join('\n\n') : article.body;
+    return [articleHeading(outline, article), body].filter(Boolean).join('\n');
+  }
   const constitution: Passage = { id: 'reader-document', kind: 'constitution', label: title, href: versionHref,
-    text: [title, articles.map(article => [articleHeading(outline, article), article.content != null ? bodyText(article.content) : article.children?.length ? article.children.map(node => legacyText(node, outline)).join('\n\n') : article.body].filter(Boolean).join('\n')).join('\n\n'), originalEntriesText(notes,outline,noteLabels)].filter(Boolean).join('\n\n') };
+    copyText: () => [title, articles.map(articleText).join('\n\n'), originalEntriesText(notes,outline,noteLabels)].filter(Boolean).join('\n\n') };
   passages.set(constitution.id, constitution);
   function nodePassage(node: OrderedNode, parent: Passage, kind: PassageKind, sentence: number): Passage {
     const settings = kindByCode(outline, node.kind);
@@ -82,16 +87,17 @@ export function readerActionIndex(articles: ArticleSummary[], versionHref: strin
       kindLabel: kind === 'unit' ? settings?.displayLabel ?? node.kind : undefined,
       label,
       href: versionHref + '#' + encodeURIComponent(node.occurrenceId),
-      text: [headingFor(node.kind, node.label, node.title, outline), bodyText(node.content)].filter(Boolean).join('\n'),
+      copyText: () => [headingFor(node.kind, node.label, node.title, outline), bodyText(node.content)].filter(Boolean).join('\n'),
     };
   }
   function indexEntries(entries: OrderedEntry[], parent: Passage, path: string) {
     let plain: OrderedEntry[] = [];
     function flush() {
       if (!plain.length) return;
-      const first = plain.find(entry => entry.occurrenceId);
-      const paragraph = first && parent.kind === 'article' ? { id: first.occurrenceId!, parentId: parent.id, kind: 'paragraph' as const, label: '', href: versionHref + '#' + encodeURIComponent(first.occurrenceId!), text: bodyText(plain) } : parent;
-      for (const entry of plain) {
+      const group = plain;
+      const firstId = group.find(entry => entry.occurrenceId)?.occurrenceId;
+      const paragraph = firstId && parent.kind === 'article' ? { id: firstId, parentId: parent.id, kind: 'paragraph' as const, label: '', href: versionHref + '#' + encodeURIComponent(firstId), copyText: () => bodyText(group) } : parent;
+      for (const entry of group) {
         if (entry.occurrenceId) passages.set(entry.occurrenceId, paragraph);
         for (const reference of entry.references ?? []) if (reference.target.type === 'footnote') references.set(reference.logicalId, path);
       }
@@ -113,14 +119,14 @@ export function readerActionIndex(articles: ArticleSummary[], versionHref: strin
   function indexLegacy(nodes: ContentNode[], parent: Passage) {
     for (const node of nodes) {
       const passage: Passage = { id: node.id, parentId: parent.id, kind: kindOf(node.kind, outline), label: [node.label ?? node.number, node.title].filter(Boolean).join(' '),
-        kindLabel: kindByCode(outline, node.kind)?.displayLabel, href: versionHref + '#' + encodeURIComponent(node.id), text: legacyText(node, outline) };
+        kindLabel: kindByCode(outline, node.kind)?.displayLabel, href: versionHref + '#' + encodeURIComponent(node.id), copyText: () => legacyText(node, outline) };
       passages.set(node.id, passage); indexLegacy(node.children, passage);
     }
   }
   for (const article of articles) {
     const label = articleHeading(outline, article);
     const passage: Passage = { id: article.id, parentId: constitution.id, kind: kindOf(article.kind ?? 'article', outline), kindLabel: article.kind && article.kind !== 'article' ? kindByCode(outline, article.kind)?.displayLabel : undefined,
-      label, href: versionHref + '#unit-' + encodeURIComponent(article.id), text: [label, article.content != null ? bodyText(article.content) : article.children?.length ? article.children.map(node => legacyText(node, outline)).join('\n\n') : article.body].filter(Boolean).join('\n') };
+      label, href: versionHref + '#unit-' + encodeURIComponent(article.id), copyText: () => articleText(article) };
     passages.set(article.id, passage); passages.set('unit-' + article.id, passage);
     indexEntries(article.content ?? [], passage, label); indexLegacy(article.children ?? [], passage);
   }

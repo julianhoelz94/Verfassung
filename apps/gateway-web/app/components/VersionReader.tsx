@@ -46,7 +46,7 @@ export function VersionReader(props: VersionReaderProps) {
   const entries = useMemo(() => props.articles.flatMap((article) => article.content ?? []), [props.articles]);
   const endnotes = useMemo(() => footnoteEntries(entries), [entries]);
   const backlinks = useMemo(() => footnoteBacklinks(entries), [entries]);
-  const actionIndex = useMemo(() => readerActionIndex(props.articles, props.jurisdictionId ? `/jurisdictions/${props.jurisdictionId}/versions/${props.versionId}` : `/countries/${props.code}/versions/${props.versionId}`, props.context?.title ?? '', props.outline), [props.articles, props.code, props.jurisdictionId, props.versionId, props.context?.title, props.outline]);
+  const actionIndex = useMemo(() => readerActionIndex(props.articles, props.jurisdictionId ? `/jurisdictions/${props.jurisdictionId}/versions/${props.versionId}` : `/countries/${props.code}/versions/${props.versionId}`, props.context?.title ?? '', props.outline, endnotes), [props.articles, props.code, props.jurisdictionId, props.versionId, props.context?.title, props.outline, endnotes]);
   const notes = useMemo(() => footnoteItems(entries).map((note) => ({ ...note, references: (backlinks.get(note.logicalId) ?? []).map((id) => ({ id, label: actionIndex.references.get(id) ?? '' })) })), [entries, backlinks, actionIndex]);
   return <FootnoteProvider notes={notes}><ReaderSurface {...props} notes={notes} endnotes={endnotes} backlinks={backlinks} actionIndex={actionIndex} /></FootnoteProvider>;
 }

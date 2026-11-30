@@ -22,6 +22,7 @@ internal object ImportMetadataValidation {
         if (request.articles.isNotEmpty() && request.roots.isNotEmpty()) add("MIXED_FORMATS" to "Use roots or articles, not both")
     }
 
+    /** Checks the original submitted values for missing source provenance and non-HTTPS source URLs. */
     private fun sourceErrors(request: ImportRequest): List<Pair<String, String>> = buildList {
         if (request.sourceUrl.isNullOrBlank() && request.gazetteReference.isNullOrBlank()) {
             add("MISSING_SOURCE" to "sourceUrl or gazetteReference is required")

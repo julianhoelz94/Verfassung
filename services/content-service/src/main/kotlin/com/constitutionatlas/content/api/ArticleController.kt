@@ -21,6 +21,7 @@ class ArticleController(
     private val writeAccess: WriteAccess,
     private val readAccess: ContentReadAccess,
 ) {
+    /** Lists articles from a visible version with optional bodies and a total count for pagination. */
     @GetMapping("/versions/{versionId}/articles")
     fun listArticles(
         @PathVariable versionId: UUID,
@@ -37,6 +38,7 @@ class ArticleController(
         return ResponseEntity.ok().header("X-Total-Count", total.toString()).body(items)
     }
 
+    /** Lists ordered root units from a visible snapshot and includes the total root count in the response header. */
     @GetMapping("/versions/{versionId}/units")
     fun listUnits(@PathVariable versionId: UUID, @RequestParam(required = false) offset: Int?, @RequestParam(required = false) limit: Int?, @RequestParam(defaultValue = "false") includeBody: Boolean, @RequestHeader(value = "Authorization", required = false) authorization: String?): ResponseEntity<List<ArticleSummary>> {
         readAccess.requireVisible(versionId, authorization)
@@ -44,6 +46,7 @@ class ArticleController(
         return ResponseEntity.ok().header("X-Total-Count", total.toString()).body(items)
     }
 
+    /** Replaces a writable version's legacy article trees after authenticating the content writer. */
     @PutMapping("/versions/{versionId}/articles")
     fun replaceArticles(
         @RequestHeader(value = "Authorization", required = false) authorization: String?,
@@ -54,6 +57,7 @@ class ArticleController(
         return articleQueryService.replaceForVersion(versionId, articles)
     }
 
+    /** Returns the requested article and its children after checking its version's visibility. */
     @GetMapping("/articles/{articleId}")
     fun getArticle(@PathVariable articleId: UUID, @RequestHeader(value = "Authorization", required = false) authorization: String?): ArticleDetail {
         val article = articleQueryService.getById(articleId)
@@ -61,12 +65,14 @@ class ArticleController(
         return article
     }
 
+    /** Reads a root occurrence within the requested visible version. */
     @GetMapping("/versions/{versionId}/units/{unitId}")
     fun getUnit(@PathVariable versionId: UUID, @PathVariable unitId: UUID, @RequestHeader(value = "Authorization", required = false) authorization: String?): ArticleDetail {
         readAccess.requireVisible(versionId, authorization)
         return articleQueryService.getUnit(versionId, unitId)
     }
 
+    /** Updates a legacy article's title and body as an authenticated content writer. */
     @PatchMapping("/articles/{articleId}")
     fun patchArticle(
         @RequestHeader(value = "Authorization", required = false) authorization: String?,
@@ -77,6 +83,7 @@ class ArticleController(
         return articleQueryService.updateText(articleId, patch.title, patch.body)
     }
 
+    /** Updates the title of a legacy node and returns the revised node. */
     @PatchMapping("/nodes/{nodeId}")
     fun patchNode(
         @RequestHeader(value = "Authorization", required = false) authorization: String?,
@@ -87,6 +94,7 @@ class ArticleController(
         return articleQueryService.updateNodeTitle(nodeId, patch.title)
     }
 
+    /** Absorbs unselected legacy node kinds and returns the number processed. */
     @PostMapping("/versions/{versionId}/restructure")
     fun restructure(
         @RequestHeader(value = "Authorization", required = false) authorization: String?,

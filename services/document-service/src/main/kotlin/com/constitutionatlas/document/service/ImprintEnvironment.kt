@@ -15,8 +15,14 @@ class ImprintEnvironment(private val environment: Environment) {
         "country" to "IMPRINT_COUNTRY",
         "email" to "IMPRINT_EMAIL",
     )
+
+    /** Lists the operator fields supplied by nonblank deployment settings. */
     fun managedFields(): List<String> = variables.keys.filter { value(it) != null }
+
+    /** Reads a deployment-managed contact field and treats a blank value as unset. */
     private fun value(field: String): String? = environment.getProperty(variables.getValue(field))?.trim()?.takeIf { it.isNotBlank() }
+
+    /** Overlays managed contact fields on the saved draft, creating a preview when settings provide values. */
     fun draft(saved: ImprintDetailsDto?): ImprintDetailsDto? {
         if (saved == null && managedFields().isEmpty()) return null
         return ImprintDetailsDto(
@@ -29,6 +35,8 @@ class ImprintEnvironment(private val environment: Environment) {
             value("email") ?: saved?.email.orEmpty(),
         )
     }
+
+    /** Replaces incoming contact fields with deployment-managed values before saving. */
     fun request(request: SaveImprintDetailsRequest): SaveImprintDetailsRequest = request.copy(
         name = value("name") ?: request.name,
         streetAddress = value("streetAddress") ?: request.streetAddress,

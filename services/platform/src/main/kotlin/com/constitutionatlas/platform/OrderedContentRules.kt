@@ -7,6 +7,7 @@ data class OrderedValidationError(val code: String, val path: String, val logica
 }
 
 class OrderedContentValidationException(val errors: List<OrderedValidationError>) : IllegalArgumentException(errors.joinToString("; ") { it.message }) {
+    /** Returns the combined validation message and the first finding's code, path, and optional logical ID. */
     fun body(): Map<String, String> = buildMap {
         put("error", message.orEmpty())
         errors.firstOrNull()?.let { error ->
@@ -22,11 +23,20 @@ data class OrderedContentPosition(val path: String, val logicalId: UUID?, val no
 
 /** Deterministic rules used by import feedback, draft replay and the Content write authority. */
 object OrderedContentRules {
+    /**
+     * Validates a complete ordered snapshot across all roots. Reports endnote placement, separator, mark,
+     * and reference errors with paths into the submitted content.
+     */
     fun contentErrors(roots: List<OrderedNode>): List<OrderedValidationError> {
         val positions = positions(roots)
         val errors = endnoteErrors(positions).toMutableList()
         val footnotes = positions.filter { it.format == "footnote" }.mapNotNull { it.logicalId }.toSet()
         val units = positions.mapNotNull { it.logicalId }.toSet()
+
+        /**
+         * Checks separators on every entry and collects text mark and reference failures at their
+         * original paths.
+         */
         fun walk(node: OrderedNode, path: String) {
             node.content.forEachIndexed { index, entry ->
                 val entryPath = "$path.content[$index]"
@@ -43,6 +53,10 @@ object OrderedContentRules {
         return errors
     }
 
+    /**
+     * Reports nonblank body content, tables, or nodes that appear after the first endnote in traversal
+     * order.
+     */
     fun endnoteErrors(positions: Iterable<OrderedContentPosition>): List<OrderedValidationError> {
         val errors = mutableListOf<OrderedValidationError>()
         var firstNote: OrderedContentPosition? = null
@@ -56,7 +70,12 @@ object OrderedContentRules {
         return errors
     }
 
+    /**
+     * Projects stored content into validation order, retaining the path and logical ID of each node and
+     * text entry.
+     */
     fun positions(roots: List<OrderedNode>): List<OrderedContentPosition> = buildList {
+        /** Emits a node before visiting its child and text entries at their indexed content paths. */
         fun walk(node: OrderedNode, path: String) {
             add(OrderedContentPosition(path, node.logicalId, node = true))
             node.content.forEachIndexed { index, entry ->
@@ -68,7 +87,9 @@ object OrderedContentRules {
         roots.forEachIndexed { index, root -> walk(root, "roots[$index]") }
     }
 
+    /** Projects submitted nodes and text entries into the same traversal order used for stored snapshots. */
     fun writePositions(roots: List<OrderedNodeWrite>): List<OrderedContentPosition> = buildList {
+        /** Emits positions for a submitted subtree, treating an omitted content list as empty. */
         fun walk(node: OrderedNodeWrite, path: String) {
             add(OrderedContentPosition(path, node.logicalId, node = true))
             node.content.orEmpty().forEachIndexed { index, entry ->
@@ -101,8 +122,11 @@ object OrderedContentRules {
         }
     }
 
+    /** Finds footnote bodies with no incoming footnote marker anywhere in the stored roots. */
     fun footnoteMarkerErrors(roots: List<OrderedNode>): List<OrderedValidationError> {
         val references = mutableListOf<OrderedInlineReference>()
+
+        /** Collects references from text entries throughout a stored subtree. */
         fun walk(node: OrderedNode) {
             node.content.forEach { entry -> entry.node?.let(::walk) ?: references.addAll(entry.references) }
         }
@@ -113,6 +137,8 @@ object OrderedContentRules {
     /** Only call for a complete submitted constitution, never a page or configuration sample. */
     fun writeFootnoteMarkerErrors(roots: List<OrderedNodeWrite>): List<OrderedValidationError> {
         val references = mutableListOf<OrderedInlineReference>()
+
+        /** Collects references throughout a submitted subtree, including nested child entries. */
         fun walk(node: OrderedNodeWrite) {
             node.content.orEmpty().forEach { entry -> entry.node?.let(::walk) ?: references.addAll(entry.references) }
         }
@@ -120,6 +146,7 @@ object OrderedContentRules {
         return footnoteMarkerErrors(writePositions(roots), references)
     }
 
+    /** Reports a separator outside 0–16, or a nonzero separator on a non-text entry. */
     fun lineBreakErrors(count: Int, type: String, path: String, logicalId: UUID? = null): List<OrderedValidationError> =
         if (count !in 0..16 || type != "text" && count != 0) {
             listOf(OrderedValidationError("TEXT_LINE_BREAKS", path, logicalId, "Text entry lineBreaksBefore must be an integer from 0 to 16; child entries cannot carry text separators"))
@@ -127,6 +154,10 @@ object OrderedContentRules {
             emptyList()
         }
 
+    /**
+     * Checks mark type, UTF-16 range, entry format, and per-style overlap. Entries with more than 4,096
+     * marks receive a limit error before individual ranges are examined.
+     */
     fun markErrors(text: String, format: String?, marks: List<OrderedTextMark>, path: String, logicalId: UUID? = null): List<OrderedValidationError> {
         val errors = mutableListOf<OrderedValidationError>()
         if (marks.size > 4096) return listOf(OrderedValidationError("TEXT_MARK_LIMIT", path, logicalId, "At most 4096 inline marks are allowed per text entry"))
@@ -146,10 +177,12 @@ object OrderedContentRules {
         return errors
     }
 
+    /** Throws an [OrderedContentValidationException] carrying all supplied findings if validation failed. */
     fun requireValid(errors: List<OrderedValidationError>) {
         if (errors.isNotEmpty()) throw OrderedContentValidationException(errors)
     }
 
+    /** Checks the target fields for its reference type and, when supplied, membership in the snapshot. */
     private fun validReferenceTarget(target: OrderedReferenceTarget, footnotes: Set<UUID>, units: Set<UUID>?): Boolean {
         if (target.type == "document") return target.documentId != null && (target.documentRevision ?: 0) > 0 && (target.locator?.length ?: 0) <= 4000 && target.logicalId == null && target.url == null && target.footnoteId == null
         if (target.documentId != null || target.documentRevision != null || target.locator != null) return false
@@ -161,6 +194,11 @@ object OrderedContentRules {
         }
     }
 
+    /**
+     * Checks reference identity, target, format, and UTF-16 ranges within one text entry. Zero-width
+     * ranges are permitted for footnote markers. Diagnostics use the original array index even when
+     * ranges arrive out of order.
+     */
     fun referenceErrors(text: String, format: String?, references: List<OrderedInlineReference>, footnotes: Set<UUID>, path: String, logicalId: UUID? = null, units: Set<UUID>? = null): List<OrderedValidationError> {
         val errors = mutableListOf<OrderedValidationError>()
         var end = 0
@@ -188,5 +226,6 @@ object OrderedContentRules {
         return errors
     }
 
+    /** Returns whether the UTF-16 offset falls between the two code units of a surrogate pair. */
     private fun splitsSurrogate(text: String, offset: Int): Boolean = offset in 1 until text.length && text[offset - 1].isHighSurrogate() && text[offset].isLowSurrogate()
 }

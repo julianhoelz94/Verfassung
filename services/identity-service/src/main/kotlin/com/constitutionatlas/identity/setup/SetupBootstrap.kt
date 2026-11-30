@@ -19,6 +19,10 @@ class SetupBootstrap(
     private val passwordEncoder: PasswordEncoder,
     private val configuration: DeploymentConfiguration,
 ) : ApplicationRunner {
+    /**
+     * Validates the deployment transport and language policy before initializing setup. Designates the bootstrap
+     * administrator under lock for a new installation and completes setup directly for fixtures.
+     */
     @Transactional
     override fun run(args: ApplicationArguments) {
         configuration.validateTransport()

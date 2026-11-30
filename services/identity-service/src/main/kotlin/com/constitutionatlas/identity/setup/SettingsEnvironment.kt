@@ -23,6 +23,7 @@ class SettingsEnvironment(private val configuration: DeploymentConfiguration, pr
         }
     }.toMap()
 
+    /** Overlays deployment-controlled settings and the public URL default onto the stored identity settings. */
     fun effective(stored: StoredIdentitySettings): StoredIdentitySettings {
         val tree = mapper.valueToTree<ObjectNode>(stored)
         if (tree.path("mailPublicBaseUrl").scalarText().isBlank()) tree.put("mailPublicBaseUrl", configuration.publicUrl)
@@ -31,6 +32,11 @@ class SettingsEnvironment(private val configuration: DeploymentConfiguration, pr
     }
 
     // A deployment override must never replace the saved value it temporarily masks.
+
+    /**
+     * Restores stored values for deployment-controlled keys so saving a form changes only locally writable
+     * settings.
+     */
     fun writable(updated: StoredIdentitySettings, stored: StoredIdentitySettings): StoredIdentitySettings {
         val tree = mapper.valueToTree<ObjectNode>(updated)
         val original = mapper.valueToTree<ObjectNode>(stored)
@@ -38,6 +44,10 @@ class SettingsEnvironment(private val configuration: DeploymentConfiguration, pr
         return mapper.treeToValue(tree, StoredIdentitySettings::class.java)
     }
 
+    /**
+     * Applies typed deployment overrides to incoming access and email settings before the service validates
+     * them.
+     */
     fun request(request: com.constitutionatlas.identity.api.UpdateIdentitySettingsRequest): com.constitutionatlas.identity.api.UpdateIdentitySettingsRequest {
         val tree = mapper.valueToTree<ObjectNode>(request)
         DeploymentConfiguration.descriptors.filter { it.group in setOf("email", "access") }.forEach { descriptor ->
@@ -54,5 +64,6 @@ class SettingsEnvironment(private val configuration: DeploymentConfiguration, pr
         return mapper.treeToValue(tree, com.constitutionatlas.identity.api.UpdateIdentitySettingsRequest::class.java)
     }
 
+    /** Lists settings whose deployment environment variables have values. */
     fun managedKeys(): Set<String> = DeploymentConfiguration.descriptors.filter { configuration.value(it.environment) != null }.map { it.key }.toSet()
 }

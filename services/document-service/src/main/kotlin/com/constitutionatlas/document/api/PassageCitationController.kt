@@ -12,6 +12,7 @@ data class SynchronizeCitations(val generation: Long)
 
 @RestController
 class PassageCitationController(private val citations: PassageCitationService) {
+    /** Requests reconciliation of passage citations for a specific version and content generation. */
     @PostMapping("/versions/{version}/citations/synchronize")
     fun synchronize(@PathVariable version: UUID, @RequestBody request: SynchronizeCitations, @RequestHeader(value = "Authorization", required = false) authorization: String?): Map<String, Boolean> {
         citations.synchronize(version, request.generation, authorization)

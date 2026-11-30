@@ -24,6 +24,7 @@ class ImportDocumentReadBackController(
 ) {
     private val ingestion = timedRestClient(ingestionUrl)
 
+    /** Returns version links after Ingestion authorizes the job for the caller and its version ID matches the request. */
     @GetMapping("/import-read-back/{jobId}/links")
     fun links(
         @PathVariable jobId: UUID,

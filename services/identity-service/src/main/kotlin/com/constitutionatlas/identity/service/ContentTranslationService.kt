@@ -27,13 +27,19 @@ class ContentTranslationService(
 ) {
     private val box = SecretBox(mfaProperties.encryptionKey)
 
+    /** Returns the provider, shared-key status and monthly Google usage to an administrator. */
     fun site(authorization: String?): ContentTranslationSiteDto {
         requireAdmin(authorization)
         return siteDto()
     }
 
+    /** Reports whether the deployment has enabled a translation provider. */
     fun availability(): Map<String, Boolean> = mapOf("enabled" to (repository.site().provider != "off"))
 
+    /**
+     * Changes the provider after an administrator confirms a second factor. A provider switch requires a shared
+     * key for the new provider. Selecting off can retain the current key for later use.
+     */
     fun updateSite(authorization: String?, request: UpdateContentTranslationSiteRequest): ContentTranslationSiteDto {
         requireAdmin(authorization)
         authService.requireFreshStepUp(authorization)
@@ -50,12 +56,17 @@ class ContentTranslationService(
         return siteDto()
     }
 
+    /** Returns the session owner's translation preference and whether they have a personal Google key. */
     fun user(authorization: String?): ContentTranslationUserDto {
         val actor = authService.requireSession(authorization)
         val current = repository.user(actor.id)
         return ContentTranslationUserDto(current.alwaysTranslate, current.googleKeyCipher != null)
     }
 
+    /**
+     * Saves the session owner's preference and encrypts a replacement Google key. An explicit clear takes
+     * precedence over a supplied key.
+     */
     fun updateUser(authorization: String?, request: UpdateContentTranslationUserRequest): ContentTranslationUserDto {
         val actor = authService.requireSession(authorization)
         val old = repository.user(actor.id)
@@ -68,11 +79,16 @@ class ContentTranslationService(
         return ContentTranslationUserDto(request.alwaysTranslate, cipher != null)
     }
 
+    /** Runs one passage through the batch translator and returns its text and provider. */
     fun translate(authorization: String?, request: TranslateContentRequest): TranslateContentResponse {
         val result = translateBatch(authorization, TranslateContentBatchRequest(listOf(request.text), request.sourceLanguage, request.targetLanguage))
         return TranslateContentResponse(result.texts.single(), result.provider)
     }
 
+    /**
+     * Translates unique uncached passages, then restores request order and duplicates. A personal Google key
+     * uses a private cache. Only misses charged to the shared Google key reserve monthly quota.
+     */
     fun translateBatch(authorization: String?, request: TranslateContentBatchRequest): TranslateContentBatchResponse {
         val actor = authService.requireSession(authorization)
         val site = repository.site()
@@ -115,6 +131,10 @@ class ContentTranslationService(
         return TranslateContentBatchResponse(texts.map { translations.getValue(it) }, provider)
     }
 
+    /**
+     * Reserves the uncached character count against the current UTC month's Google allowance or reports quota
+     * exhaustion.
+     */
     private fun reserveSharedGoogleQuota(missing: List<String>) {
         val characters = missing.sumOf { it.length }
         if (characters > 0 && !repository.reserveSharedGoogle(YearMonth.now(java.time.ZoneOffset.UTC).toString(), characters)) {
@@ -122,6 +142,7 @@ class ContentTranslationService(
         }
     }
 
+    /** Combines the provider and key-presence flag with shared Google usage for the current UTC month. */
     private fun siteDto(): ContentTranslationSiteDto {
         val current = repository.site()
         return ContentTranslationSiteDto(
@@ -131,8 +152,10 @@ class ContentTranslationService(
         )
     }
 
+    /** Requires an active administrator session to access site translation settings. */
     private fun requireAdmin(authorization: String?) = authService.requireAdminSession(authorization)
 
+    /** Trims the provider key and rejects whitespace or a length outside 10 to 300 characters. */
     private fun validateKey(value: String): String {
         val trimmed = value.trim()
         if (trimmed.length !in 10..300 || trimmed.any { it.isWhitespace() }) throw BadRequestException("Invalid translation API key")

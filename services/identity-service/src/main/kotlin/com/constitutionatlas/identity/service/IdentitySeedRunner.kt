@@ -23,6 +23,10 @@ class IdentitySeedRunner(
 ) : ApplicationRunner {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /**
+     * Creates development accounts and scoped automation credentials according to the configured seed mode.
+     * Reset mode also resets existing fixture passwords.
+     */
     override fun run(args: ApplicationArguments) {
         val mode = properties.mode.trim().lowercase()
         if (mode == "off" || mode.isBlank()) {
@@ -43,6 +47,10 @@ class IdentitySeedRunner(
         seedNarrowToken("local-ingestion-search", properties.ingestionSearchToken, listOf("search:reindex"))
     }
 
+    /**
+     * Creates or refreshes the configured automation token with the seed scope list, reserving ingestion
+     * publication for its separate credential.
+     */
     private fun seedServiceToken() {
         val plaintext = properties.serviceToken.trim()
         if (plaintext.isEmpty()) {
@@ -73,10 +81,12 @@ class IdentitySeedRunner(
         log.info("Seeded automation service token '{}'", SEED_TOKEN_NAME)
     }
 
+    /** Seeds the dedicated ingestion publisher credential with only the ingestion publication scope. */
     private fun seedIngestionPublishToken() {
         seedNarrowToken("local-ingestion-publisher", properties.ingestionPublishToken, listOf("ingestion:publish"))
     }
 
+    /** Creates or refreshes a named fixture token to match its configured secret, expiry and restricted scopes. */
     private fun seedNarrowToken(name: String, supplied: String, scopes: List<String>) {
         val plaintext = supplied.trim()
         if (plaintext.isEmpty()) return
@@ -94,6 +104,10 @@ class IdentitySeedRunner(
         log.info("Seeded narrow ingestion service token '{}'; plaintext is not logged", name)
     }
 
+    /**
+     * Creates a configured fixture account or updates it according to the seed mode, then applies its assigned
+     * roles.
+     */
     private fun upsert(email: String, password: String, roleNames: List<String>, mode: String) {
         if (email.isBlank() || password.isBlank()) {
             return
@@ -120,6 +134,7 @@ class IdentitySeedRunner(
         }
     }
 
+    /** Returns the UTC expiration at the maximum allowed service-token lifetime. */
     private fun seedTokenExpiry(): OffsetDateTime =
         OffsetDateTime.now(ZoneOffset.UTC).plusDays(ServiceTokenService.MAX_TTL_DAYS)
 

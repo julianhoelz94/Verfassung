@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RestController
 @SpringBootApplication
 class AuditServiceApplication
 
+/** Starts the audit service with the supplied Spring Boot arguments. */
 fun main(args: Array<String>) {
     runApplication<AuditServiceApplication>(*args)
 }
@@ -16,6 +17,7 @@ fun main(args: Array<String>) {
 @RestController
 @RequestMapping("/internal")
 class InternalController {
+    /** Returns the audit service identifier and its liveness status. */
     @GetMapping("/ping")
     fun ping(): Map<String, String> = mapOf("service" to "audit-service", "status" to "ok")
 }

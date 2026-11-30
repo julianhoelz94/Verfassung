@@ -73,6 +73,10 @@ class AmendmentRepository(
     private val jdbc: JdbcTemplate,
     private val objectMapper: ObjectMapper,
 ) {
+    /**
+     * Checks whether the first revision specified a target version or contained a change with a logical
+     * unit reference.
+     */
     fun initialRevisionUsesSnapshotReview(amendmentId: UUID): Boolean = jdbc.query(
         """SELECT r.target_version_id IS NOT NULL OR EXISTS (
              SELECT 1 FROM amendment_changes c WHERE c.revision_id = r.id
@@ -82,10 +86,15 @@ class AmendmentRepository(
         amendmentId,
     ).firstOrNull() ?: false
 
+    /** Locks the amendment row for the rest of the transaction. */
     fun lockAmendment(id: UUID) {
         jdbc.query("SELECT id FROM amendments WHERE id = ? FOR UPDATE", { rs, _ -> rs.getObject(1, UUID::class.java) }, id)
     }
 
+    /**
+     * Lists published amendments targeting a version, falling back to legacy transitions and optionally
+     * filtering the source version.
+     */
     fun listForTargetVersion(targetVersionId: UUID, sourceVersionId: UUID? = null): List<AmendmentDto> {
         val sql = StringBuilder(
             """
@@ -110,6 +119,7 @@ class AmendmentRepository(
         return amendments.map { it.dto.copy(changes = listChanges(it.revisionId)) }
     }
 
+    /** Loads published amendment revisions and their changes in enactment order. */
     fun listPublishedForConstitution(constitutionId: UUID): List<AmendmentDto> {
         val amendments =
             jdbc.query(
@@ -129,6 +139,7 @@ class AmendmentRepository(
         return amendments.map { it.dto.copy(changes = listChanges(it.revisionId)) }
     }
 
+    /** Loads the current revision tips for staff, applying optional amendment and review status filters. */
     fun listStaffForConstitution(
         constitutionId: UUID,
         status: String? = null,
@@ -163,6 +174,7 @@ class AmendmentRepository(
         return amendments.map { it.dto.copy(changes = listChanges(it.revisionId)) }
     }
 
+    /** Loads the public projection and changes for the amendment's published revision. */
     fun getPublishedAmendment(id: UUID): AmendmentDto? {
         val row =
             jdbc.query(
@@ -181,6 +193,10 @@ class AmendmentRepository(
         return row.dto.copy(changes = listChanges(row.revisionId))
     }
 
+    /**
+     * Returns published amendments containing the requested article and includes only its matching change
+     * rows.
+     */
     fun listForArticle(constitutionId: UUID, articleNumber: String): List<AmendmentDto> {
         val number = articleNumber.trim()
         if (number.isEmpty()) {
@@ -219,6 +235,7 @@ class AmendmentRepository(
             )
     }
 
+    /** Returns revisions in creation order with their predecessor, reviewed version pins and change rows. */
     fun listRevisions(amendmentId: UUID): List<AmendmentRevisionDto> {
         val revisions =
             jdbc.query(
@@ -253,6 +270,7 @@ class AmendmentRepository(
         return revisions.map { revision -> revision.copy(changes = listChanges(revision.id)) }
     }
 
+    /** Returns each published amendment's reviewed source and target version tips for status refreshes. */
     fun listPublishedPins(constitutionId: UUID): List<PublishedPinRow> =
         jdbc.query(
             """
@@ -272,6 +290,7 @@ class AmendmentRepository(
             constitutionId,
         )
 
+    /** Flags the supplied amendment IDs for review in one update. */
     fun markNeedsReview(amendmentIds: Collection<UUID>) {
         if (amendmentIds.isEmpty()) {
             return
@@ -283,6 +302,7 @@ class AmendmentRepository(
         )
     }
 
+    /** Checks whether an amendment with this ID exists in any publication state. */
     fun amendmentExists(id: UUID): Boolean =
         (
             jdbc.queryForObject(
@@ -292,6 +312,7 @@ class AmendmentRepository(
             ) ?: 0
             ) > 0
 
+    /** Loads the stored publication state of an existing amendment. */
     fun getAmendmentStatus(id: UUID): String? =
         jdbc.queryForObject(
             "SELECT status FROM amendments WHERE id = ?",
@@ -299,6 +320,7 @@ class AmendmentRepository(
             id,
         )
 
+    /** Looks up the amendment's published revision pointer. */
     fun getPublishedRevisionId(id: UUID): UUID? =
         jdbc.queryForObject(
             "SELECT published_revision_id FROM amendments WHERE id = ?",
@@ -306,6 +328,7 @@ class AmendmentRepository(
             id,
         )
 
+    /** Finds the most recently created revision with no successor in the amendment chain. */
     fun findTipRevisionId(amendmentId: UUID): UUID? =
         jdbc.queryForObject(
             """
@@ -323,6 +346,10 @@ class AmendmentRepository(
             amendmentId,
         )
 
+    /**
+     * Loads the given amendment and revision IDs with the revision’s changes. The caller supplies the
+     * matching pair and can omit staff fields.
+     */
     fun getAmendmentDtoForRevision(amendmentId: UUID, revisionId: UUID, includeStaff: Boolean = true): AmendmentDto? {
         val row =
             jdbc.query(
@@ -341,6 +368,7 @@ class AmendmentRepository(
         return row.dto.copy(changes = listChanges(revisionId))
     }
 
+    /** Creates the amendment record in draft status before attaching its revision history. */
     fun insertDraftAmendment(row: DraftAmendmentInsert) {
         jdbc.update(
             """
@@ -356,6 +384,7 @@ class AmendmentRepository(
         )
     }
 
+    /** Stores an amendment revision with its predecessor, author, documents and source and target versions. */
     fun insertRevision(row: RevisionInsert) {
         jdbc.update(
             """
@@ -382,6 +411,10 @@ class AmendmentRepository(
         )
     }
 
+    /**
+     * Persists all changes for a revision, assigning missing IDs and retaining unresolved or pending unit
+     * links.
+     */
     fun insertChanges(revisionId: UUID, changes: List<AmendmentChangeWriteRequest>) {
         changes.forEach { change ->
             insertChange(
@@ -408,6 +441,7 @@ class AmendmentRepository(
         }
     }
 
+    /** Stores a single change with its legal dates, law citation and before and after unit references. */
     fun insertChange(row: AmendmentChangeInsert) {
         jdbc.update(
             """
@@ -452,6 +486,10 @@ class AmendmentRepository(
         )
     }
 
+    /**
+     * Advances the published revision pointer and resets review status for first publication or a change
+     * in reviewed tips.
+     */
     fun publishAmendment(amendmentId: UUID, revisionId: UUID) {
         val previousPublishedId = getPublishedRevisionId(amendmentId)
         markRevisionPublished(amendmentId, revisionId)
@@ -494,6 +532,7 @@ class AmendmentRepository(
         )
     }
 
+    /** Clears published-tip flags and marks the amendment withdrawn while retaining its revisions. */
     fun withdrawAmendment(amendmentId: UUID) {
         jdbc.update(
             """
@@ -509,6 +548,10 @@ class AmendmentRepository(
         )
     }
 
+    /**
+     * Marks only the specified revision as the published tip and records the versions its quotes were
+     * reviewed against.
+     */
     private fun markRevisionPublished(amendmentId: UUID, revisionId: UUID) {
         jdbc.update(
             """
@@ -536,6 +579,7 @@ class AmendmentRepository(
         mapAmendmentRow(rs, includeStaff = true)
     }
 
+    /** Maps the amendment header and includes review status and version pins for staff. The caller loads its changes. */
     private fun mapAmendmentRow(rs: java.sql.ResultSet, includeStaff: Boolean): AmendmentRow {
         val documents = parseDocuments(rs.getString("documents"))
         return AmendmentRow(
@@ -565,6 +609,7 @@ class AmendmentRepository(
         )
     }
 
+    /** Deserializes the revision's document references, treating a missing or empty list as no documents. */
     private fun parseDocuments(raw: String?): List<AmendmentDocumentDto> {
         if (raw.isNullOrBlank() || raw == "[]") {
             return emptyList()
@@ -572,6 +617,10 @@ class AmendmentRepository(
         return objectMapper.readValue(raw, DOCUMENT_LIST)
     }
 
+    /**
+     * Loads the revision's change rows with structured unit references in article-number and change-type
+     * order.
+     */
     private fun listChanges(revisionId: UUID): List<AmendmentChangeDto> =
         jdbc.query(
             """
@@ -611,6 +660,10 @@ class AmendmentRepository(
             revisionId,
         )
 
+    /**
+     * Reconstructs a before or after reference only when its version, occurrence and root occurrence IDs
+     * are present.
+     */
     private fun readUnitRef(rs: java.sql.ResultSet, side: String): AmendmentUnitRefDto? {
         val versionId = rs.getObject("${side}_version_id", UUID::class.java) ?: return null
         val occurrenceId = rs.getObject("${side}_occurrence_id", UUID::class.java) ?: return null

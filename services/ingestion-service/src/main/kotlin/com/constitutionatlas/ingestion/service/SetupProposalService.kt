@@ -22,18 +22,27 @@ class SetupProposalService(
     private val catalog: CatalogClient,
     private val mapper: ObjectMapper,
 ) {
+    /**
+     * Validates a proposed layout and checks Catalog for an existing constitution before persisting the
+     * owner's proposal.
+     */
     fun create(authorization: String?, ownerId: UUID, request: SetupProposalRequest): SetupProposalDto {
         validate(request)
         DownstreamAuth.withAuthorization(authorization) { requireMissing(request) }
         return proposals.insert(ownerId, request)
     }
 
+    /** Returns an existing proposal only to its owner or an administrator. */
     fun get(id: UUID, actorId: UUID, admin: Boolean): SetupProposalDto {
         val proposal = proposals.find(id) ?: throw NotFoundException("Unknown or expired setup proposal")
         if (proposal.ownerId != actorId && !admin) throw ForbiddenException("Setup proposal belongs to another editor")
         return proposal
     }
 
+    /**
+     * Checks ownership and revision, reapplies retained display overrides, and validates the replacement
+     * before optimistic persistence.
+     */
     fun revise(authorization: String?, id: UUID, actorId: UUID, admin: Boolean, request: SetupProposalRequest, revision: Long): SetupProposalDto {
         requireRevision(get(id, actorId, admin), revision)
         val configured = applyDisplay(request, proposals.displayOverrides(id))
@@ -42,6 +51,10 @@ class SetupProposalService(
         return proposals.replace(id, configured, revision) ?: stale()
     }
 
+    /**
+     * Checks ownership and revision, preserves the submitted hierarchy, and saves validated display overrides
+     * for its existing kinds.
+     */
     fun display(id: UUID, actorId: UUID, admin: Boolean, request: SetupDisplayRequest, revision: Long): SetupProposalDto {
         val current = get(id, actorId, admin)
         requireRevision(current, revision)
@@ -59,6 +72,7 @@ class SetupProposalService(
         return proposals.display(id, revision, configured, overrides) ?: stale()
     }
 
+    /** Records a 10–4000 character feedback message against the caller's accessible current proposal revision. */
     fun requestChanges(id: UUID, actorId: UUID, admin: Boolean, message: String, revision: Long): SetupProposalDto {
         requireRevision(get(id, actorId, admin), revision)
         val trimmed = message.trim()
@@ -66,6 +80,11 @@ class SetupProposalService(
         return proposals.feedback(id, revision, trimmed) ?: stale()
     }
 
+    /**
+     * Claims the reviewed proposal and creates Catalog resources with a stable recovery identity. Attempts
+     * rejected before any writes return to proposed status. Failures with uncertain outcomes retain
+     * recoverable confirmation state.
+     */
     fun confirm(authorization: String?, id: UUID, actorId: UUID, admin: Boolean, revision: Long): SetupProposalDto {
         val current = get(id, actorId, admin)
         requireRevision(current, revision)
@@ -95,18 +114,22 @@ class SetupProposalService(
         return get(id, actorId, admin)
     }
 
+    /** Withdraws an accessible proposal only when its expected revision and proposed state still match. */
     fun withdraw(id: UUID, actorId: UUID, admin: Boolean, revision: Long): SetupProposalDto {
         requireRevision(get(id, actorId, admin), revision)
         if (!proposals.withdraw(id, revision)) stale()
         return get(id, actorId, admin)
     }
 
+    /** Rejects a stale caller revision before any proposal transition. */
     private fun requireRevision(proposal: SetupProposalDto, revision: Long) {
         if (proposal.revision != revision) stale()
     }
 
+    /** Raises HTTP 409 directing the caller to reload the changed proposal. */
     private fun stale(): Nothing = throw ResponseStatusException(HttpStatus.CONFLICT, "Proposal changed; reload and review the latest revision")
 
+    /** Applies retained per-kind display overrides to a copy of the proposed outline payload. */
     private fun applyDisplay(request: SetupProposalRequest, overrides: tools.jackson.databind.JsonNode): SetupProposalRequest {
         val payload = mapper.valueToTree<ObjectNode>(request)
         payload.path("outline").path("kinds").forEach { kind ->
@@ -115,6 +138,7 @@ class SetupProposalService(
         return mapper.treeToValue(payload, SetupProposalRequest::class.java)
     }
 
+    /** Rejects a proposal whose selected constitution already exists in Catalog. */
     private fun requireMissing(request: SetupProposalRequest) {
         if (findSelected(request) != null) {
             throw ResponseStatusException(HttpStatus.CONFLICT, "Constitution already exists; use its settings revision")

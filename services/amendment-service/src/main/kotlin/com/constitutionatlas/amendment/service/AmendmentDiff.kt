@@ -34,9 +34,11 @@ internal data class NodeChange(
 )
 
 internal object AmendmentDiff {
+    /** Compares the two content trees with their settings pins and returns hierarchical change candidates. */
     fun hierarchical(sourceVersionId: UUID, source: List<ContentTreeArticle>, targetVersionId: UUID, target: List<ContentTreeArticle>, sourceSettingsRevisionId: UUID? = null, targetSettingsRevisionId: UUID? = null): DiffRun =
         HierarchicalDiff.compare(sourceVersionId, source.map(::asDiffNode), targetVersionId, target.map(::asDiffNode), sourceSettingsRevisionId, targetSettingsRevisionId)
 
+    /** Maps an article to a diff root, preferring its ordered content and synthesizing a text entry for legacy bodies. */
     private fun asDiffNode(article: ContentTreeArticle): DiffNode = DiffNode(
         logicalId = article.logicalId ?: article.id,
         revisionId = article.revisionId,
@@ -50,6 +52,7 @@ internal object AmendmentDiff {
         lineage = article.lineage,
     )
 
+    /** Maps a nested article unit to a diff node, retaining lineage and using its number when the label is absent. */
     private fun asDiffNode(node: ContentTreeNode): DiffNode = DiffNode(
         logicalId = node.logicalId ?: node.id,
         revisionId = node.revisionId,
@@ -63,6 +66,10 @@ internal object AmendmentDiff {
         lineage = node.lineage,
     )
 
+    /**
+     * Converts an ordered child or text entry, carrying text formatting, references and authored breaks into the
+     * comparison.
+     */
     private fun asDiffEntry(entry: OrderedEntry): DiffEntry = when (entry.type) {
         "child" -> {
             val node = requireNotNull(entry.node)
@@ -72,6 +79,7 @@ internal object AmendmentDiff {
         else -> throw IllegalArgumentException("Unknown ordered entry type '${entry.type}'")
     }
 
+    /** Flattens each article root and its descendants in document order for matching change suggestions. */
     fun flatten(articles: List<ContentTreeArticle>): List<FlatNode> =
         articles.flatMap { article ->
             val root =
@@ -93,6 +101,10 @@ internal object AmendmentDiff {
     /** Retains legacy pairing precedence and output order in a request-local matching context. */
     fun diff(source: List<FlatNode>, target: List<FlatNode>): List<NodeChange> = AmendmentDiffMatching(source).compare(target)
 
+    /**
+     * Flattens ordered child units and parent text, preserving occurrence IDs and positional paths for legacy
+     * matching.
+     */
     private fun flattenOrdered(entries: List<com.constitutionatlas.platform.OrderedEntry>, articleId: UUID, articleNumber: String, legacyIdentity: Boolean, path: String): List<FlatNode> = entries.flatMapIndexed { index, entry ->
         val node = entry.node
         if (node != null) {
@@ -102,6 +114,7 @@ internal object AmendmentDiff {
         }
     }
 
+    /** Visits legacy child nodes in preorder and records their owning article on each flattened node. */
     private fun flattenChildren(
         nodes: List<ContentTreeNode>,
         articleId: UUID,

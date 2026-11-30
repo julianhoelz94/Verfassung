@@ -17,6 +17,7 @@ class LifecycleService(
     private val creations: com.constitutionatlas.catalog.repo.EventCreationRepository,
     private val lifecycle: LifecycleRepository,
 ) {
+    /** Trims and validates the event evidence, then revises it against the expected evidence revision for this actor. */
     @org.springframework.transaction.annotation.Transactional
     fun reviseEvidence(constitutionId: UUID, eventId: UUID, request: com.constitutionatlas.catalog.api.ReviseLifecycleEvidence, actorId: UUID): com.constitutionatlas.catalog.api.LifecycleEvent {
         require((request.note?.length ?: 0) <= 10000) { "Event note is too long" }
@@ -27,21 +28,29 @@ class LifecycleService(
         }
         return lifecycle.reviseEvidence(constitutionId, eventId, request.note?.trim(), source, request.expectedRevisionId, actorId)
     }
+
+    /** Lists the lifecycle history for an existing constitution. */
     fun events(constitutionId: UUID): List<LifecycleEvent> {
         if (!catalog.constitutionExists(constitutionId)) throw NotFoundException("Unknown constitution '$constitutionId'")
         return lifecycle.events(constitutionId)
     }
 
+    /** Lists constitution lifecycle events across an existing country. */
     fun countryEvents(isoCode: String): List<LifecycleEvent> {
         if (catalog.findCountrySummary(isoCode) == null) throw NotFoundException("Unknown country '$isoCode'")
         return lifecycle.countryEvents(isoCode)
     }
 
+    /** Returns the constitution's lifecycle status on the requested date. */
     fun status(constitutionId: UUID, on: LocalDate): String {
         if (!catalog.constitutionExists(constitutionId)) throw NotFoundException("Unknown constitution '$constitutionId'")
         return catalog.lifecycleStatus(constitutionId, on)
     }
 
+    /**
+     * Records the next legal transition at a strictly later date under a constitution lock. An identical
+     * actor-scoped retry returns the earlier event.
+     */
     @Transactional
     fun append(constitutionId: UUID, request: CreateLifecycleEvent, actorId: UUID): LifecycleEvent {
         if (!catalog.lockConstitution(constitutionId)) throw NotFoundException("Unknown constitution '$constitutionId'")

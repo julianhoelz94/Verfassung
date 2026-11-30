@@ -21,6 +21,7 @@ class SmtpOutboundMailer(
     override val enabled: Boolean
         get() = properties.configured()
 
+    /** Composes the plain-text reset message using the configured public URL. */
     override fun sendPasswordReset(to: String, token: String) {
         val link = MailLinks.reset(properties.publicBaseUrl, token)
         send(
@@ -37,6 +38,7 @@ class SmtpOutboundMailer(
         )
     }
 
+    /** Sends the invitation message with a link to set the account password. */
     override fun sendInvite(to: String, token: String) {
         val link = MailLinks.invite(properties.publicBaseUrl, token)
         send(
@@ -53,6 +55,7 @@ class SmtpOutboundMailer(
         )
     }
 
+    /** Sends the required registration message with text and HTML confirmation links. */
     override fun sendRegistration(to: String, token: String) {
         val link = MailLinks.registration(properties.publicBaseUrl, token)
         val safeLink = link.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;")
@@ -71,10 +74,15 @@ class SmtpOutboundMailer(
         )
     }
 
+    /** Exercises the configured SMTP delivery path and reports failure when mail is unavailable. */
     override fun sendTest(to: String) {
         send(to, "Constitution Atlas test email", "Your mail configuration is working.", required = true)
     }
 
+    /**
+     * Builds the MIME message and translates delivery errors, skipping optional mail when SMTP is
+     * unconfigured.
+     */
     private fun send(to: String, subject: String, body: String, required: Boolean = false, html: String? = null) {
         val properties = properties
         if (!properties.configured()) {
@@ -100,6 +108,7 @@ class SmtpOutboundMailer(
         }
     }
 
+    /** Builds a sender from the current SMTP settings with TLS identity checks and bounded timeouts. */
     private fun mailSender(): JavaMailSenderImpl {
         val sender = JavaMailSenderImpl()
         sender.host = properties.host

@@ -25,6 +25,10 @@ import java.util.UUID
 @RestController
 @Tag(name = "Identity")
 class AuthController(private val authService: AuthService) {
+    /**
+     * Authenticates the supplied email and password. The response contains either a session token or a
+     * challenge token for the next MFA or enrollment step.
+     */
     @PostMapping("/login")
     @Operation(summary = "Create a session")
     @ApiResponses(
@@ -72,6 +76,7 @@ class AuthController(private val authService: AuthService) {
             existingAuthorization = authorization,
         )
 
+    /** Returns the principal resolved from the bearer credential in [authorization]. */
     @GetMapping("/me")
     @SecurityRequirement(name = "bearer-session")
     @Operation(summary = "Current principal")
@@ -106,6 +111,7 @@ class AuthController(private val authService: AuthService) {
     fun me(@RequestHeader(value = "Authorization", required = false) authorization: String?): UserDto =
         authService.me(authorization)
 
+    /** Saves the caller's preferred interface language and returns the updated user details. */
     @PutMapping("/me/language")
     @SecurityRequirement(name = "bearer-session")
     fun updateLanguagePreference(
@@ -113,6 +119,7 @@ class AuthController(private val authService: AuthService) {
         @RequestBody request: LanguagePreferenceRequest,
     ): UserDto = authService.updateLanguagePreference(authorization, request.languagePreference)
 
+    /** Revokes the session presented in [authorization]. */
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @SecurityRequirement(name = "bearer-session")
@@ -137,11 +144,13 @@ class AuthController(private val authService: AuthService) {
         authService.logout(authorization, clientIp(httpRequest), httpRequest.getHeader("User-Agent"))
     }
 
+    /** Lists the caller's sessions, their last activity and which session made the request. */
     @GetMapping("/sessions")
     fun sessions(
         @RequestHeader(value = "Authorization", required = false) authorization: String?,
     ): List<SessionInfoDto> = authService.listSessions(authorization)
 
+    /** Revokes the caller's session identified by [sessionId]. */
     @DeleteMapping("/sessions/{sessionId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun revokeSession(
@@ -152,6 +161,7 @@ class AuthController(private val authService: AuthService) {
         authService.revokeSession(authorization, sessionId, clientIp(httpRequest), httpRequest.getHeader("User-Agent"))
     }
 
+    /** Signs the caller out of every session, including the one making the request. */
     @DeleteMapping("/sessions")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun revokeAllSessions(
@@ -161,6 +171,7 @@ class AuthController(private val authService: AuthService) {
         authService.revokeAllSessions(authorization, clientIp(httpRequest), httpRequest.getHeader("User-Agent"))
     }
 
+    /** Completes a pending password login with a TOTP or recovery code and returns the new session. */
     @PostMapping("/login/mfa")
     @Operation(summary = "Complete login with TOTP or a recovery code")
     fun completeMfaLogin(
@@ -175,6 +186,10 @@ class AuthController(private val authService: AuthService) {
             userAgent = httpRequest.getHeader("User-Agent"),
         )
 
+    /**
+     * Starts TOTP setup for a signed-in user or a pending login enrollment challenge. The response
+     * supplies the secret needed to configure the authenticator.
+     */
     @PostMapping("/mfa/enroll/start")
     @Operation(summary = "Begin TOTP enrollment")
     fun startEnroll(
@@ -190,6 +205,10 @@ class AuthController(private val authService: AuthService) {
             request?.password,
         )
 
+    /**
+     * Verifies the authenticator's first TOTP and returns the recovery codes. Completing enrollment
+     * during login also issues a session.
+     */
     @PostMapping("/mfa/enroll/confirm")
     @Operation(summary = "Confirm TOTP enrollment and issue recovery codes")
     fun confirmEnroll(
@@ -205,6 +224,7 @@ class AuthController(private val authService: AuthService) {
             httpRequest.getHeader("User-Agent"),
         )
 
+    /** Verifies a TOTP to refresh the current session's authentication for sensitive operations. */
     @PostMapping("/mfa/step-up")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @SecurityRequirement(name = "bearer-session")
@@ -217,6 +237,7 @@ class AuthController(private val authService: AuthService) {
         authService.stepUp(authorization, request.code, clientIp(httpRequest), httpRequest.getHeader("User-Agent"))
     }
 
+    /** Verifies a TOTP, invalidates prior recovery codes and returns their replacements. */
     @PostMapping("/mfa/recovery/regenerate")
     @SecurityRequirement(name = "bearer-session")
     @Operation(summary = "Replace recovery codes after TOTP verification")
@@ -232,6 +253,7 @@ class AuthController(private val authService: AuthService) {
             httpRequest.getHeader("User-Agent"),
         )
 
+    /** Verifies a TOTP and removes the enrollment if account policy permits it. */
     @DeleteMapping("/mfa")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @SecurityRequirement(name = "bearer-session")

@@ -35,9 +35,17 @@ class SetupService(
     @Value("\${SETUP_TRANSPORT_STATUS_URL:http://edge-proxy:8082}")
     private lateinit var transportUrl: String
     private val document = timedRestClient(documentUrl)
+
+    /** Reports completion and the configured TLS mode and public URL for the unauthenticated setup check. */
     fun status(): SetupStatus = SetupStatus(repository.get().completedAt != null, configuration.tlsMode, configuration.publicUrl)
+
+    /** Resolves the enabled and default languages from deployment configuration and saved setup state. */
     fun languages(): LanguagePolicy = configuration.languages(repository.get())
 
+    /**
+     * Builds the administrator's setup checklist with effective languages, mail readiness and which settings the
+     * deployment controls.
+     */
     fun read(authorization: String?): SetupDetails {
         requireAdmin(authorization)
         val state = repository.get()
@@ -66,6 +74,10 @@ class SetupService(
         )
     }
 
+    /**
+     * Saves setup preferences under the setup lock after fresh administrator authentication. Deployment-managed
+     * languages must match policy, and mail can be deferred only when registration is disabled.
+     */
     @Transactional
     fun save(authorization: String?, request: SetupPreferences): SetupDetails {
         requireAdmin(authorization)
@@ -88,6 +100,10 @@ class SetupService(
         return read(authorization)
     }
 
+    /**
+     * Marks setup complete after checking transport readiness and outstanding requirements under the setup lock.
+     * A repeated call by an authorized administrator returns the existing status.
+     */
     @Transactional
     fun complete(authorization: String?): SetupStatus {
         requireAdmin(authorization)
@@ -104,6 +120,10 @@ class SetupService(
         return status()
     }
 
+    /**
+     * Lists unfinished access, mail and legal-publication requirements, including English legal pages when
+     * English is enabled.
+     */
     private fun missing(authorization: String?, state: SetupState): List<String> = buildList {
         if (state.completedAt != null) return@buildList
         if (!state.accessReviewed) add("access-review")
@@ -113,6 +133,10 @@ class SetupService(
         keys.filterNot { published(it, authorization) }.forEach { add("legal:$it") }
     }
 
+    /**
+     * Returns the mail checklist item for the current deferral, registration and SMTP configuration, or null
+     * when satisfied.
+     */
     private fun missingMailRequirement(state: SetupState): String? {
         val mail = settings.currentMail()
         if (state.mailDeferred) {
@@ -122,6 +146,9 @@ class SetupService(
         return if (mail.configured() && validMail) null else "email-or-defer"
     }
 
+    /**
+     * Checks a legal page in the document service using the caller's credentials. A missing page returns false.
+     */
     private fun published(key: String, authorization: String?): Boolean = try {
         document.get().uri("/legal-pages/$key").header("Authorization", authorization ?: "").retrieve().toBodilessEntity()
         true
@@ -129,6 +156,10 @@ class SetupService(
         if (ex.statusCode.value() == 404) false else throw ex
     }
 
+    /**
+     * Requires an unscoped administrator session. Until setup completes, only the designated bootstrap
+     * administrator can proceed.
+     */
     private fun requireAdmin(authorization: String?) {
         val user = auth.me(authorization)
         if ("admin" !in user.roles || user.scopes.isNotEmpty()) throw ForbiddenException("Administrator session required")

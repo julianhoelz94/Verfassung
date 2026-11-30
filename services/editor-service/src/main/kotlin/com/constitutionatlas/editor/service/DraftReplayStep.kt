@@ -14,7 +14,11 @@ internal class DraftReplayStep(var roots: List<DraftNode>, val operation: DraftO
     var foundEntry: DraftEntry? = null
         private set
 
-    /** Validates separators before target lookup and stale-token checks, preserving failure precedence. */
+    /**
+     * Applies one operation and returns the resulting roots. It validates separators, finds the target
+     * and checks its draft or revision token before dispatch. A mismatched token raises a conflict before
+     * any tree mutation.
+     */
     fun replay(): List<DraftNode> {
         validateSeparators()
         roots.forEach(::findTarget)
@@ -35,7 +39,7 @@ internal class DraftReplayStep(var roots: List<DraftNode>, val operation: DraftO
         return roots
     }
 
-    /** Every part is checked, including fields unused by the operation handler. */
+    /** Validates explicit replacement line breaks and the separators on every supplied split or merge part. */
     private fun validateSeparators() {
         operation.lineBreaksBefore?.let { count ->
             require(operation.type == "replace_text" && operation.format != null) { "A text separator update requires a rich replace_text operation" }
@@ -84,6 +88,7 @@ internal class DraftReplayStep(var roots: List<DraftNode>, val operation: DraftO
         }
     }
 
+    /** Expands and deduplicates annotation anchors and redirects unit links to the first replacement identity. */
     private fun remapEntry(entry: DraftEntry, replacements: Map<UUID, List<UUID>>): DraftEntry {
         val annotation = entry.annotation
         val anchors = annotation?.anchorLogicalIds?.flatMap { replacements[it] ?: listOf(it) }?.distinct()

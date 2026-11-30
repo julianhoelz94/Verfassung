@@ -10,6 +10,10 @@ import java.sql.Connection
 
 @Configuration
 class AuditRuntimeRole {
+    /**
+     * Creates the Flyway callback for the audit database login. With [preprovisioned] enabled, the
+     * connection must use the existing `audit_runtime` login. That login requires a password.
+     */
     @Bean
     fun auditRuntimeRoleCallback(
         @Value("\${AUDIT_RUNTIME_PASSWORD:}") password: String,
@@ -19,9 +23,19 @@ class AuditRuntimeRole {
         require(!preprovisioned || username == "audit_runtime") { "A preprovisioned Audit connection must use audit_runtime" }
         require(username != "audit_runtime" || password.isNotBlank()) { "AUDIT_RUNTIME_PASSWORD is required for the audit runtime role" }
         return object : Callback {
+            /** Selects the pre-migration event only when a runtime password has been supplied. */
             override fun supports(event: Event, context: Context?): Boolean = event == Event.BEFORE_MIGRATE && password.isNotBlank()
+
+            /** Allows Flyway to configure the role within a transaction. */
             override fun canHandleInTransaction(event: Event, context: Context?): Boolean = true
+
+            /** Returns the name Flyway uses to identify the audit role callback. */
             override fun getCallbackName(): String = "configure-audit-runtime-role"
+
+            /**
+             * Verifies the existing login in preprovisioned deployments. Otherwise, creates the role if
+             * needed and configures its password and restricted privileges.
+             */
             override fun handle(event: Event, context: Context?) {
                 val connection = requireNotNull(context).connection
                 if (preprovisioned) {
@@ -47,6 +61,10 @@ class AuditRuntimeRole {
         }
     }
 
+    /**
+     * Requires a login-enabled `audit_runtime` role with restricted privileges, no role memberships,
+     * and no databases owned by the role.
+     */
     private fun verifyPreprovisionedRole(connection: Connection) {
         val sql = """
             SELECT 1 FROM pg_roles r

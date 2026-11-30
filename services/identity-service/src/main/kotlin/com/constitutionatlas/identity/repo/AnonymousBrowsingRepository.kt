@@ -14,6 +14,7 @@ data class AnonymousBrowsingSettings(
 
 @Repository
 class AnonymousBrowsingRepository(private val jdbc: JdbcTemplate) {
+    /** Loads the deployment's anonymous browsing policy. */
     fun get(): AnonymousBrowsingSettings = jdbc.queryForObject(
         "SELECT * FROM anonymous_browsing_settings WHERE id = TRUE",
     ) { rs, _ ->
@@ -25,6 +26,7 @@ class AnonymousBrowsingRepository(private val jdbc: JdbcTemplate) {
         )
     }!!
 
+    /** Persists the anonymous access mode and its rate limits. */
     fun update(settings: AnonymousBrowsingSettings) {
         jdbc.update(
             """

@@ -49,6 +49,7 @@ class EditorService(
     private val log = LoggerFactory.getLogger(javaClass)
     private val publication = EditorPublication(editorRepository, structuredPublication, structuredPublishJobs, structuredDiffReview, sourceEvidence, catalogClient, contentClient, amendmentClient, amendmentActions, auditClient, log)
 
+    /** Authenticates the caller and requires an editorial role. */
     fun actor(authorization: String?): Actor {
         val actor = identityClient.authenticate(authorization)
         if (!actor.isEditorial()) {
@@ -57,6 +58,10 @@ class EditorService(
         return actor
     }
 
+    /**
+     * Reuses an in-progress session for the same actor, version and hop kind. A newly opened session also
+     * records an audit event.
+     */
     @Transactional
     fun createSession(authorization: String?, request: CreateSessionRequest): EditSessionDto {
         val actor = actor(authorization)
@@ -71,6 +76,10 @@ class EditorService(
         return session
     }
 
+    /**
+     * Lists a bounded page of sessions by status, version and archive state. The owner filter accepts a
+     * UUID or the current actor as “me”.
+     */
     fun listSessions(
         authorization: String?,
         status: String?,
@@ -99,6 +108,7 @@ class EditorService(
         return editorRepository.listSessions(statusFilter, owner, versionId, limit, offset, archived)
     }
 
+    /** Archives or restores an owned, published session under its session lock and records the action. */
     @Transactional
     fun archive(authorization: String?, sessionId: UUID, archived: Boolean) {
         val actor = actor(authorization)
@@ -109,6 +119,10 @@ class EditorService(
         auditClient.record(actor, if (archived) "session_archived" else "session_restored", "edit_session", sessionId, emptyMap<String, Any>())
     }
 
+    /**
+     * Locks the owner's session and marks the draft discarded. Repeating a discard leaves its audit
+     * history intact.
+     */
     @Transactional
     fun discard(authorization: String?, sessionId: UUID) {
         val actor = actor(authorization)
@@ -121,12 +135,17 @@ class EditorService(
         auditClient.record(actor, "draft_discarded", "edit_session", sessionId, emptyMap<String, Any>())
     }
 
+    /** Loads the session preview after checking the caller can see it. */
     fun preview(authorization: String?, sessionId: UUID): DraftPreviewDto {
         val actor = actor(authorization)
         requireVisible(actor, sessionId)
         return previewDto(sessionId)
     }
 
+    /**
+     * Saves a legacy article edit and records its revision and audit event. Drafts with ordered operations
+     * or edits that would flatten structured content require a targeted save.
+     */
     @Transactional
     fun save(authorization: String?, sessionId: UUID, request: SaveDraftRequest): DraftPreviewDto {
         val actor = actor(authorization)
@@ -151,6 +170,10 @@ class EditorService(
         return previewDto(session.id)
     }
 
+    /**
+     * Saves the next evidence revision on an owned editorial correction. It checks the expected revision
+     * and published source tip before recording the reason, session revision and audit event.
+     */
     @Transactional
     fun saveSourceEvidence(authorization: String?, sessionId: UUID, request: SaveSourceEvidenceRequest): DraftPreviewDto {
         val actor = actor(authorization)
@@ -177,6 +200,7 @@ class EditorService(
         return previewDto(sessionId)
     }
 
+    /** Records the reviewer's reason against the current evidence revision and returns the session to editing. */
     @Transactional
     fun requestSourceEvidenceChanges(authorization: String?, sessionId: UUID, request: SourceEvidenceChangesRequest): DraftPreviewDto {
         val actor = actor(authorization)
@@ -194,6 +218,10 @@ class EditorService(
         return previewDto(sessionId)
     }
 
+    /**
+     * Checks the saved publication details and current evidence revision before sending the draft for
+     * review. Structured legal drafts must also have review-ready diff decisions.
+     */
     @Transactional
     fun submitReview(authorization: String?, sessionId: UUID, sourceEvidenceRevision: Int? = null): DraftPreviewDto {
         val actor = actor(authorization)
@@ -222,6 +250,10 @@ class EditorService(
         return previewDto(session.id)
     }
 
+    /**
+     * Moves a reviewing session to approved after checking its evidence revision and applicable diff
+     * decisions. Only administrators can approve their own draft.
+     */
     @Transactional
     fun approve(authorization: String?, sessionId: UUID, sourceEvidenceRevision: Int? = null): DraftPreviewDto {
         val actor = actor(authorization)
@@ -243,6 +275,7 @@ class EditorService(
         return previewDto(session.id)
     }
 
+    /** Saves the change record for a legal hop or the transcription comment for an editorial correction. */
     @Transactional
     fun savePublishDetails(authorization: String?, sessionId: UUID, request: PublishDetailsRequest): DraftPreviewDto {
         val actor = actor(authorization)
@@ -268,6 +301,10 @@ class EditorService(
         return previewDto(sessionId)
     }
 
+    /**
+     * Requires publication privileges and fresh authentication, runs the session's publication workflow,
+     * and returns the published preview.
+     */
     @Transactional
     fun publish(authorization: String?, sessionId: UUID, request: PublishRequest): DraftPreviewDto {
         val actor = actor(authorization)
@@ -285,23 +322,27 @@ class EditorService(
         return previewDto(session.id)
     }
 
+    /** Requires editor or administrator privileges for draft mutations. */
     private fun requireEdit(actor: Actor) {
         if (!actor.canEdit()) {
             throw ForbiddenException("Editor role required")
         }
     }
 
+    /** Rejects a decision based on an older evidence revision when an evidence draft exists. */
     private fun requireSourceEvidenceRevision(sessionId: UUID, expected: Int?) {
         val latest = sourceEvidence.latest(sessionId) ?: return
         if (expected != latest.revision) throw ConflictException("Source evidence revision changed; reload before deciding", "stale_source_evidence")
     }
 
+    /** Requires reviewer or administrator privileges. */
     private fun requireReview(actor: Actor) {
         if (!actor.canReview()) {
             throw ForbiddenException("Reviewer role required")
         }
     }
 
+    /** Requires publisher or administrator privileges and recent step-up authentication. */
     private fun requirePublish(actor: Actor) {
         if (!actor.canPublish()) {
             throw ForbiddenException("Publisher role required")
@@ -311,6 +352,7 @@ class EditorService(
         }
     }
 
+    /** Loads a session and requires its creator to match the actor. */
     private fun requireOwned(actor: Actor, sessionId: UUID): EditSessionDto {
         val session = editorRepository.findSession(sessionId)
             ?: throw NotFoundException("Unknown session '$sessionId'")
@@ -320,6 +362,7 @@ class EditorService(
         return session
     }
 
+    /** Hides discarded sessions and checks ownership or review/publication rights for other sessions. */
     private fun requireVisible(actor: Actor, sessionId: UUID): EditSessionDto {
         val session = editorRepository.findSession(sessionId)
             ?: throw NotFoundException("Unknown session '$sessionId'")
@@ -330,12 +373,14 @@ class EditorService(
         throw ForbiddenException("Not your session")
     }
 
+    /** Rejects a workflow command if the session is in a different state. */
     private fun requireStatus(session: EditSessionDto, expected: EditSessionStatus) {
         if (session.status != expected) {
             throw ConflictException("Session is ${session.status.toJson()}, expected ${expected.toJson()}")
         }
     }
 
+    /** Assembles the session, revisions, drafts, evidence review and publication delivery state for a preview. */
     private fun previewDto(sessionId: UUID): DraftPreviewDto {
         val session = editorRepository.findSession(sessionId)
             ?: throw NotFoundException("Unknown session '$sessionId'")

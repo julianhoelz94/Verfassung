@@ -4,6 +4,7 @@ import tools.jackson.databind.JsonNode
 
 /** Keep the migration write surface exact without changing the established native revision API. */
 internal fun validateMigrationAmendment(payload: JsonNode) {
+    /** Requires a JSON object containing only the allowed fields and reports its structural path on rejection. */
     fun fields(value: JsonNode, allowed: Set<String>, path: String) {
         require(value.isObject) { "$path must be an object" }
         val unknown = value.propertyNames().asSequence().filter { it !in allowed }.toList()

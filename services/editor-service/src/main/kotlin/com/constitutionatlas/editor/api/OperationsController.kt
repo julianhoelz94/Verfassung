@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 class OperationsController(private val identity: IdentityClient, private val outbox: AuditOutboxRepository) {
+    /** Returns editor queue health for administrators and callers with the operations:read scope. */
     @GetMapping("/operations/status")
     fun status(@RequestHeader(value = "Authorization", required = false) authorization: String?): Map<String, Any> {
         val actor = identity.authenticate(authorization)

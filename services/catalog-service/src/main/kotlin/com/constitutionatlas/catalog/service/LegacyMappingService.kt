@@ -24,6 +24,8 @@ class LegacyMappingService(
     @Value("\${archive.legacy.hosts:www.verfassungen.de,verfassungen.de,legacy.localhost}") hosts: String,
 ) {
     private val allowedHosts = hosts.split(',').map { it.trim().lowercase() }.toSet()
+
+    /** Validates the configured legacy host and path, then forms an exact lookup key preserving the query and fragment. */
     private fun key(url: String): String {
         require(url.length <= 2048) { "Legacy URL exceeds limit" }
         val uri = URI(url)
@@ -32,6 +34,10 @@ class LegacyMappingService(
         return "${uri.host.lowercase()}${uri.rawPath.ifEmpty { "/" }}${uri.rawQuery?.let { "?$it" }.orEmpty()}${uri.rawFragment?.let { "#$it" }.orEmpty()}"
     }
 
+    /**
+     * Validates the pinned target and stores a mapping under a source lock. Reusing the same source for another
+     * target raises a conflict.
+     */
     @Transactional
     fun create(request: LegacyMappingRequest, actor: UUID, authorization: String?): LegacyMapping {
         val source = key(request.sourceUrl)
@@ -43,10 +49,17 @@ class LegacyMappingService(
         }
         return mappings.insert(source, request, actor)
     }
+
+    /** Resolves an exact legacy URL, including its fragment, and verifies the target using public access. */
     fun resolve(url: String): LegacyResolution {
         val mapping = mappings.find(key(url)) ?: throw NotFoundException("No exact legacy mapping; source or fragment remains unresolved")
         return LegacyResolution(mapping.id, mapping.sourceUrl, targetUrl(mapping.target, null, publishedOnly = true))
     }
+
+    /**
+     * Builds a permalink to an exact document revision, version, unit occurrence or footnote after checking its
+     * target.
+     */
     private fun targetUrl(target: LegacyMappingRequest, authorization: String?, publishedOnly: Boolean): String {
         require(target.kind in setOf("version", "unit", "note", "document")) { "Unsupported legacy target kind" }
         if (target.kind == "document") {
@@ -66,6 +79,8 @@ class LegacyMappingService(
         val snapshot = targets.snapshot(version.id, authorization)
         var foundNode: OrderedNode? = null
         var foundEntry: OrderedEntry? = null
+
+        /** Walks the pinned tree and remembers the node or entry with the requested logical ID. */
         fun visit(node: OrderedNode) {
             if (node.logicalId == target.logicalId) foundNode = node
             node.content.forEach { entry ->

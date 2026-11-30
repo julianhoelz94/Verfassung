@@ -5,6 +5,7 @@ class BibtexParser {
     data class Entry(val type: String, val key: String, val fields: Map<String, String>)
     data class Result(val entries: List<Entry>, val warnings: List<String>)
 
+    /** Parses a BibTeX input of at most five MiB into entries and warnings. */
     fun parse(content: String): Result {
         require(content.toByteArray(Charsets.UTF_8).size <= 5 * 1024 * 1024) { "BibTeX input exceeds 5 MB" }
         return Reader(content).read()
@@ -19,6 +20,7 @@ class BibtexParser {
         )
         private val warnings = mutableListOf<String>()
 
+        /** Reads entries and supported directives until the input is exhausted. */
         fun read(): Result {
             val entries = mutableListOf<Entry>()
             while (true) {
@@ -56,6 +58,7 @@ class BibtexParser {
             return Result(entries, warnings.distinct())
         }
 
+        /** Reads the citation key and field assignments up to the entry's matching delimiter. */
         private fun entry(type: String, closing: Char): Entry {
             whitespace()
             val start = position
@@ -84,6 +87,7 @@ class BibtexParser {
             return Entry(type, key, fields)
         }
 
+        /** Reads and concatenates the parts of a BibTeX field value. */
         private fun value(closing: Char): String {
             val result = StringBuilder()
             do {
@@ -113,6 +117,7 @@ class BibtexParser {
             return result.toString()
         }
 
+        /** Reads a braced value while preserving nested groups and escaped characters. */
         private fun group(): String {
             expect('{')
             val start = position
@@ -131,6 +136,7 @@ class BibtexParser {
             throw IllegalArgumentException("Unclosed braced BibTeX value")
         }
 
+        /** Reads a quoted value through its closing quote, respecting nested braces and escapes. */
         private fun quoted(): String {
             expect('"')
             val start = position
@@ -152,6 +158,7 @@ class BibtexParser {
             throw IllegalArgumentException("Unclosed quoted BibTeX value")
         }
 
+        /** Advances past a comment with matching opening and closing delimiters. */
         private fun skipComment(opening: Char, closing: Char) {
             var depth = 1
             while (position < input.length && depth > 0) {
@@ -164,12 +171,14 @@ class BibtexParser {
             require(depth == 0) { "Unclosed BibTeX comment" }
         }
 
+        /** Consumes the end of a directive, allowing an optional trailing comma. */
         private fun commaAndClose(closing: Char) {
             whitespace()
             if (peek() == ',') position++
             expect(closing)
         }
 
+        /** Reads a nonempty BibTeX identifier and reports the position of missing input. */
         private fun identifier(): String {
             whitespace()
             val start = position
@@ -178,12 +187,14 @@ class BibtexParser {
             return input.substring(start, position)
         }
 
+        /** Skips whitespace and consumes the required delimiter or reports its expected position. */
         private fun expect(c: Char) {
             whitespace()
             require(peek() == c) { "Expected $c at character ${position + 1}" }
             position++
         }
 
+        /** Skips whitespace, byte-order marks and percent comments between tokens. */
         private fun whitespace() {
             while (position < input.length) {
                 if (peek().isWhitespace() || peek() == '\uFEFF') {
@@ -198,7 +209,10 @@ class BibtexParser {
             }
         }
 
+        /** Looks ahead at the current position, returning a null character at the end of the input. */
         private fun peek(): Char = input.getOrNull(position) ?: '\u0000'
+
+        /** Returns the current character and advances the input cursor by one. */
         private fun take(): Char = input[position++]
     }
 }

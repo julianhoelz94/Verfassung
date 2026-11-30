@@ -12,6 +12,8 @@ data class SetupConfirmationClaim(val proposal: SetupProposalDto, val attempt: U
 @Repository
 class SetupProposalRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectMapper) {
     private val columns = "id, owner_id, status, payload, constitution_id, settings_revision_id, confirmed_by, revision, previous_payload, requested_changes, changes_requested"
+
+    /** Persists a proposed setup payload under its owner and returns the stored proposal. */
     fun insert(ownerId: UUID, payload: SetupProposalRequest): SetupProposalDto {
         val id = UUID.randomUUID()
         jdbc.update(
@@ -23,12 +25,17 @@ class SetupProposalRepository(private val jdbc: JdbcTemplate, private val mapper
         return find(id)!!
     }
 
+    /** Loads an unexpired proposal, retaining access to confirming or confirmed proposals after expiry. */
     fun find(id: UUID): SetupProposalDto? = jdbc.query(
         "SELECT $columns FROM import_setup_proposals WHERE id = ? AND (expires_at > now() OR status IN ('confirming', 'confirmed'))",
         ::map,
         id,
     ).firstOrNull()
 
+    /**
+     * Replaces a current proposed revision, retains its previous payload, and clears the old confirmation
+     * operation.
+     */
     fun replace(id: UUID, payload: SetupProposalRequest, revision: Long): SetupProposalDto? = jdbc.query(
         "UPDATE import_setup_proposals SET previous_payload = payload, payload = ?::jsonb, changes_requested = false, revision = revision + 1, confirmation_operation = NULL, updated_at = now() WHERE id = ? AND revision = ? AND status = 'proposed' AND expires_at > now() RETURNING $columns",
         ::map,
@@ -37,8 +44,10 @@ class SetupProposalRepository(private val jdbc: JdbcTemplate, private val mapper
         revision,
     ).firstOrNull()
 
+    /** Loads the persisted per-kind display overrides for the proposal. */
     fun displayOverrides(id: UUID): tools.jackson.databind.JsonNode = mapper.readTree(jdbc.queryForObject("SELECT display_overrides::text FROM import_setup_proposals WHERE id = ?", String::class.java, id))
 
+    /** Persists display-adjusted content and overrides only for the expected active proposed revision. */
     fun display(id: UUID, revision: Long, payload: SetupProposalRequest, overrides: tools.jackson.databind.JsonNode): SetupProposalDto? = jdbc.query(
         "UPDATE import_setup_proposals SET payload = ?::jsonb, display_overrides = ?::jsonb, revision = revision + 1, confirmation_operation = NULL, updated_at = now() WHERE id = ? AND revision = ? AND status = 'proposed' AND expires_at > now() RETURNING $columns",
         ::map,
@@ -48,6 +57,10 @@ class SetupProposalRepository(private val jdbc: JdbcTemplate, private val mapper
         revision,
     ).firstOrNull()
 
+    /**
+     * Stores requested changes, advances the expected proposed revision, and clears its confirmation
+     * operation.
+     */
     fun feedback(id: UUID, revision: Long, message: String): SetupProposalDto? = jdbc.query(
         "UPDATE import_setup_proposals SET requested_changes = ?, changes_requested = true, revision = revision + 1, confirmation_operation = NULL, updated_at = now() WHERE id = ? AND revision = ? AND status = 'proposed' AND expires_at > now() RETURNING $columns",
         ::map,
@@ -76,6 +89,7 @@ class SetupProposalRepository(private val jdbc: JdbcTemplate, private val mapper
         ).firstOrNull()
     }
 
+    /** Records created Catalog identities and the confirming actor only for the current confirmation attempt. */
     fun confirm(id: UUID, attempt: UUID, constitutionId: UUID, revisionId: UUID, actorId: UUID): Boolean =
         jdbc.update(
             "UPDATE import_setup_proposals SET status = 'confirmed', constitution_id = ?, settings_revision_id = ?, confirmed_by = ?, confirmation_attempt = NULL, confirmation_started_at = NULL, updated_at = now() WHERE id = ? AND status = 'confirming' AND confirmation_attempt = ?",
@@ -86,22 +100,32 @@ class SetupProposalRepository(private val jdbc: JdbcTemplate, private val mapper
             attempt,
         ) == 1
 
+    /**
+     * Releases the matching confirmation attempt while preserving its frozen payload and recovery operation
+     * identity.
+     */
     fun retry(id: UUID, attempt: UUID) {
         jdbc.update("UPDATE import_setup_proposals SET confirmation_attempt = NULL, confirmation_started_at = NULL, updated_at = now() WHERE id = ? AND status = 'confirming' AND confirmation_attempt = ?", id, attempt)
     }
 
+    /**
+     * Restores a non-legacy confirmation to proposed only when no constitution was recorded and the attempt
+     * still matches.
+     */
     fun rejectWithoutWrites(id: UUID, attempt: UUID): Boolean = jdbc.update(
         "UPDATE import_setup_proposals SET status = 'proposed', confirmation_attempt = NULL, confirmation_started_at = NULL, confirmation_requested_at = NULL, updated_at = now() WHERE id = ? AND status = 'confirming' AND confirmation_attempt = ? AND constitution_id IS NULL AND NOT confirmation_legacy",
         id,
         attempt,
     ) == 1
 
+    /** Withdraws a proposed setup only when its revision still matches the caller's expectation. */
     fun withdraw(id: UUID, revision: Long): Boolean = jdbc.update(
         "UPDATE import_setup_proposals SET status = 'withdrawn', updated_at = now() WHERE id = ? AND revision = ? AND status = 'proposed'",
         id,
         revision,
     ) == 1
 
+    /** Deserializes setup state, prior payload, confirmation identities, and feedback into the proposal DTO. */
     private fun map(rs: java.sql.ResultSet, @Suppress("UNUSED_PARAMETER") index: Int): SetupProposalDto = SetupProposalDto(
         rs.getObject("id", UUID::class.java),
         rs.getObject("owner_id", UUID::class.java),

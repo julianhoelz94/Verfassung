@@ -27,6 +27,7 @@ class ConstitutionCreationRepository(private val jdbc: JdbcTemplate, private val
         ).firstOrNull()
     }
 
+    /** Stores the request hash and response so the creation attempt can be replayed. */
     fun record(id: UUID, jurisdictionId: UUID, request: CreateConstitutionRequest, response: ConstitutionSummary) {
         jdbc.update(
             "INSERT INTO constitution_creation_receipts(id, jurisdiction_id, constitution_id, request_hash, response) VALUES (?, ?, ?, ?, ?::jsonb)",
@@ -38,9 +39,11 @@ class ConstitutionCreationRepository(private val jdbc: JdbcTemplate, private val
         )
     }
 
+    /** Hashes the serialized constitution request for exact retry matching. */
     private fun hash(request: CreateConstitutionRequest): String = MessageDigest.getInstance("SHA-256")
         .digest(mapper.writeValueAsBytes(request)).joinToString("") { "%02x".format(it) }
 
+    /** Recreates the pre-delimiter request hash only when the caller uses the original default delimiters. */
     private fun legacyHash(request: CreateConstitutionRequest): String? {
         if (request.outline?.any { it.sentenceDelimiters != listOf(".", "!", "?") } == true) return null
         // Adding the default delimiter field must not invalidate a previously recorded setup retry.

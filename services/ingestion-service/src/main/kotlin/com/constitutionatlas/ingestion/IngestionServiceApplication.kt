@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController
 @EnableScheduling
 class IngestionServiceApplication
 
+/** Starts the Ingestion Spring application, including scheduled reconciliation and delivery tasks. */
 fun main(args: Array<String>) {
     runApplication<IngestionServiceApplication>(*args)
 }
@@ -21,6 +22,7 @@ fun main(args: Array<String>) {
 @RestController
 @RequestMapping("/internal")
 class InternalController {
+    /** Returns the Ingestion service identity and application liveness marker. */
     @GetMapping("/ping")
     fun ping(): Map<String, String> = mapOf("service" to "ingestion-service", "status" to "ok")
 }

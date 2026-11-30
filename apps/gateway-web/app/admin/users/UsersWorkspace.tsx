@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Plus, UserRound } from 'lucide-react';
 import type { AdminUser } from '../../../lib/identity-client';
 import { ui } from '../../../lib/messages';
@@ -20,10 +21,34 @@ import { InviteUserForm, IssueResetForm, emptyInvite } from './TokenForms';
 const roles = ['viewer', 'editor', 'reviewer', 'publisher', 'admin'];
 const statuses = ['active', 'invited', 'pending_confirmation', 'disabled'];
 
+// Bookmarks into the former combined account/token page must still open the actual control.
+function useLegacyFormLinks() {
+  const router = useRouter();
+  useEffect(() => {
+    function followFragment() {
+      const url = new URL(window.location.href);
+      if (url.hash === '#token-name' || url.hash === '#token-scopes') {
+        url.pathname = '/admin/service-tokens';
+        url.searchParams.set('create', '1');
+        url.searchParams.delete('manage');
+        router.replace(url.pathname + url.search + url.hash, { scroll: false });
+      } else if (url.hash === '#email' && url.searchParams.get('create') !== '1') {
+        url.searchParams.set('create', '1');
+        url.searchParams.delete('manage');
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      }
+    }
+    followFragment();
+    window.addEventListener('hashchange', followFragment);
+    return () => window.removeEventListener('hashchange', followFragment);
+  }, [router]);
+}
+
 export function UsersWorkspace({ users }: { users: AdminUser[] | null }) {
   const t = useTranslation();
   const [inviteDraft, setInviteDraft] = useState(emptyInvite);
   const location = useListLocation('/admin/users');
+  useLegacyFormLinks();
   const { params } = location;
   const query = (params.get('q') ?? '').trim().toLowerCase();
   const role = params.get('role'), status = params.get('status');
@@ -44,7 +69,7 @@ export function UsersWorkspace({ users }: { users: AdminUser[] | null }) {
   }>
     {!selected && !creating && <CommandError error={params.get('error')} />}
     {users === null ? <Alert tone="error"><T value={ui.admin.users.page.theUserListCouldNotBeLoaded} /></Alert> : <>
-      <ListFilters location={location} searchLabel={t({ en: 'Search users', de: 'Benutzer suchen' })} filters={[
+      <ListFilters location={location} searchId="user-search" searchLabel={t({ en: 'Search users', de: 'Benutzer suchen' })} filters={[
         { field: 'status', label: t(ui.admin.users.page.status), options: statuses.map(value => ({ value, label: t(statusMessage(value)) })) },
         { field: 'role', label: t(ui.admin.users.page.role), options: roles.map(value => ({ value, label: t(roleMessage(value)) })) },
       ]} />

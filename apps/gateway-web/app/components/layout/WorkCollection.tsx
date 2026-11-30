@@ -47,8 +47,8 @@ export function WorkContextLayout({ children, context, contextId, shown, label, 
     <aside id={contextId} className={styles.context} hidden={!shown} aria-label={label}>{context}</aside>
   </div>;
 }
-export function WorkCollectionFilters({ searchLabel, placeholder, query, onQuery, clearLabel, filterLabel, expanded, onExpanded, activeCount, children, chips, chipsLabel, footer, doneLabel }: {
-  searchLabel: string; placeholder: string; query: string; onQuery: (query: string) => void; clearLabel: string;
+export function WorkCollectionFilters({ searchId, searchLabel, placeholder, query, onQuery, clearLabel, filterLabel, expanded, onExpanded, activeCount, children, chips, chipsLabel, footer, doneLabel }: {
+  searchId?: string; searchLabel: string; placeholder: string; query: string; onQuery: (query: string) => void; clearLabel: string;
   filterLabel: string; expanded: boolean; onExpanded: (value: boolean) => void; activeCount: number;
   children: ReactNode; chips?: ReactNode; chipsLabel?: string; footer?: ReactNode; doneLabel?: string;
 }) {
@@ -56,7 +56,7 @@ export function WorkCollectionFilters({ searchLabel, placeholder, query, onQuery
   function close() { onExpanded(false); button.current?.focus(); }
   return <div onKeyDown={event => { if (event.key === 'Escape' && expanded) { event.preventDefault(); event.stopPropagation(); close(); } }}>
     <div className={styles.searchToolbar}>
-      <div className={styles.search}><Search size={18} aria-hidden="true" /><input type="search" maxLength={200} aria-label={searchLabel} placeholder={placeholder} value={query} onChange={event => onQuery(event.target.value)} />{query ? <button type="button" className={styles.iconButton} aria-label={clearLabel} onClick={() => onQuery('')}><X size={16} aria-hidden="true" /></button> : null}</div>
+      <div className={styles.search}><Search size={18} aria-hidden="true" /><input id={searchId} type="search" maxLength={200} aria-label={searchLabel} placeholder={placeholder} value={query} onChange={event => onQuery(event.target.value)} />{query ? <button type="button" className={styles.iconButton} aria-label={clearLabel} onClick={() => onQuery('')}><X size={16} aria-hidden="true" /></button> : null}</div>
       <button ref={button} type="button" className={['btn', styles.filterButton].join(' ')} aria-label={filterLabel} aria-expanded={expanded} aria-controls={id} onClick={() => onExpanded(!expanded)}><Filter size={17} aria-hidden="true" />{filterLabel}{activeCount ? <span className={styles.count}>{activeCount}</span> : null}<ChevronDown size={14} aria-hidden="true" /></button>
     </div>
     <section className={styles.filters} id={id} hidden={!expanded} aria-label={filterLabel}>{children}{footer || doneLabel ? <div className={styles.filterFooter}>{footer}{doneLabel ? <button type="button" className={styles.textButton} onClick={close}>{doneLabel}<Check size={14} aria-hidden="true" /></button> : null}</div> : null}</section>

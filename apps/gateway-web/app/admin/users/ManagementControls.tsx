@@ -57,6 +57,8 @@ export function ManagementDialog({ title, onClose, trigger, children }: {
     const dialog = ref.current!;
     const previous = trigger.current ?? document.activeElement;
     dialog.showModal();
+    const target = document.getElementById(window.location.hash.slice(1));
+    if (target && dialog.contains(target)) target.focus();
     return () => {
       dialog.close();
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
@@ -65,16 +67,21 @@ export function ManagementDialog({ title, onClose, trigger, children }: {
   return <dialog className={styles.drawer} ref={ref} aria-labelledby={id}
     onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}
     onSubmitCapture={event => {
-      if (event.target instanceof HTMLFormElement && event.target.hasAttribute('data-credential-reveal')) setBusy(true);
+      if (busy) {
+        event.preventDefault();
+      } else if (event.target instanceof HTMLFormElement && event.target.hasAttribute('data-credential-reveal')) {
+        setBusy(true);
+      }
     }}>
     <header className={styles.drawerHeader}><h2 id={id}>{title}</h2>
       <button type="button" className={styles.close} aria-label={t({ en: 'Close', de: 'Schließen' })} disabled={busy} onClick={onClose}>
         <X aria-hidden="true" size={20} />
       </button>
     </header>
-    <RevealPending.Provider value={setBusy}><fieldset className={styles.commandArea} disabled={busy} aria-label={title}>
-      <Stack className={styles.drawerBody}>{children}</Stack>
-    </fieldset></RevealPending.Provider>
+    <RevealPending.Provider value={setBusy}>
+      {/* Inert prevents competing commands without excluding controls from the submitted FormData. */}
+      <div inert={busy} aria-busy={busy}><Stack className={styles.drawerBody}>{children}</Stack></div>
+    </RevealPending.Provider>
   </dialog>;
 }
 

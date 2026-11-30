@@ -9,14 +9,14 @@ import type { useListLocation } from './ManagementControls';
 
 type Filter = { field: string; label: string; options: { value: string; label: string }[] };
 
-export function ListFilters({ location, searchLabel, filters }: {
-  location: ReturnType<typeof useListLocation>; searchLabel: string; filters: Filter[];
+export function ListFilters({ location, searchId, searchLabel, filters }: {
+  location: ReturnType<typeof useListLocation>; searchId?: string; searchLabel: string; filters: Filter[];
 }) {
   const t = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const active = filters.filter(({ field }) => location.params.get(field));
   const query = location.params.get('q') ?? '';
-  return <WorkCollectionFilters searchLabel={searchLabel} placeholder={searchLabel} query={query}
+  return <WorkCollectionFilters searchId={searchId} searchLabel={searchLabel} placeholder={searchLabel} query={query}
     onQuery={q => location.change({ q })} clearLabel={t({ en: 'Clear search', de: 'Suche löschen' })}
     filterLabel={t({ en: 'Filters', de: 'Filter' })} expanded={expanded} onExpanded={setExpanded}
     activeCount={active.length} chipsLabel={t({ en: 'Active filters', de: 'Aktive Filter' })}

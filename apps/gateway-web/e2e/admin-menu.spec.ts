@@ -116,6 +116,15 @@ for (const locale of ['de', 'en'] as const) test.describe(`Administration in ${l
     await expect(results.getByRole('option', { selected: false })).toHaveAttribute('aria-disabled', 'true');
     await search.press('Escape');
     await expect(results).toBeHidden();
+
+    await search.fill('anonymous reading');
+    const access = results.locator('a[href$="#anonymous-reading"]');
+    await expect(access).toHaveAttribute('target', '_blank');
+    const [next] = await Promise.all([page.waitForEvent('popup'), access.click()]);
+    try {
+      await expect(next.locator('#anonymous-reading')).toBeFocused();
+      await expect(host).toHaveValue('unsaved.example.test');
+    } finally { await next.close(); }
   });
 
   test('switching sections from a draft keeps the edited legal text in its original tab', async ({ page }) => {

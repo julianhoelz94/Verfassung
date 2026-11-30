@@ -69,7 +69,24 @@ test('administrator creates, rotates and revokes a service token', async ({ page
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name').fill('CI integration');
   await dialog.getByLabel('Scopes (comma-separated)').fill('catalog:write');
-  await dialog.getByRole('button', { name: 'Issue token' }).click();
+  // Hold the actual server action long enough to try closing the one-time reveal.
+  const pattern = '**/admin/service-tokens*';
+  let release!: () => void;
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  await page.route(pattern, async route => {
+    if (route.request().method() === 'POST') await hold;
+    await route.continue();
+  });
+  const posted = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/admin/service-tokens');
+  const submit = dialog.getByRole('button', { name: 'Issue token' }).click();
+  try {
+    await posted;
+    await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+  } finally { release(); }
+  await submit;
+  await page.unroute(pattern);
   await expect(dialog.getByText('E2E-SERVICE-TOKEN')).toBeVisible();
 
   await page.keyboard.press('Escape');

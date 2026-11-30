@@ -3,11 +3,12 @@ import { fireEvent, getByLabelText, getByRole, queryByRole } from '@testing-libr
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdminUser, ServiceToken } from '../../../lib/identity-client';
 import { button, change, click, mount } from '../../../test/dom';
-import { createServiceTokenAction, rotateServiceTokenAction } from '../../account/actions';
+import { createServiceTokenAction, inviteUserAction, rotateServiceTokenAction } from '../../account/actions';
 import { TokensWorkspace } from '../service-tokens/TokensWorkspace';
 import { UsersWorkspace } from './UsersWorkspace';
 
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search), useRouter: () => router }));
 vi.mock('../AdminWorkspace', () => ({ AdminWorkspace: ({ action, children }: { action: ReactNode; children: ReactNode }) => <main>{action}{children}</main> }));
 vi.mock('../../account/actions', () => ({
   inviteUserAction: vi.fn(), issueResetAction: vi.fn(), disableUserAction: vi.fn(), enableUserAction: vi.fn(),
@@ -33,6 +34,22 @@ describe('admin account and token management', () => {
     }
   });
   afterEach(async () => { await view.close(); });
+
+  it('resolves bookmarks to the original form controls and preserves the list query', async () => {
+    window.history.replaceState(null, '', '/admin/users?q=editor#user-search');
+    view = await mount(people());
+    expect(view.host.querySelector('#user-search')).toBeTruthy();
+    window.history.replaceState(null, '', '/admin/users?q=editor#email');
+    await act(async () => { window.dispatchEvent(new HashChangeEvent('hashchange')); });
+    await view.render(people());
+    expect(location.search).toBe('?q=editor&create=1');
+    expect(document.activeElement?.id).toBe('email');
+    for (const field of ['token-name', 'token-scopes']) {
+      window.history.replaceState(null, '', '/admin/users?q=editor#' + field);
+      await act(async () => { window.dispatchEvent(new HashChangeEvent('hashchange')); });
+      expect(router.replace).toHaveBeenCalledWith('/admin/service-tokens?q=editor&create=1#' + field, { scroll: false });
+    }
+  });
 
   it('groups every account status, manages each permitted operation and retains filter URLs', async () => {
     view = await mount(people());
@@ -129,6 +146,26 @@ describe('admin account and token management', () => {
     expect((getByRole(host, 'textbox', { name: /Scopes/ }) as HTMLInputElement).value).toBe('catalog:read');
   });
 
+  it('submits the typed email and exact selected roles during a pending invitation', async () => {
+    let finish!: (value: { token: string }) => void;
+    vi.mocked(inviteUserAction).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    window.history.replaceState(null, '', '/admin/users?create=1');
+    view = await mount(people());
+    const { host } = view;
+    await change(getByRole(host, 'textbox', { name: 'Email' }) as HTMLInputElement, 'invited@example.test');
+    await click(getByRole(host, 'checkbox', { name: 'Reader' }));
+    await click(getByRole(host, 'checkbox', { name: 'Reviewer' }));
+    await click(button(host, 'Send invite'));
+    const submitted = vi.mocked(inviteUserAction).mock.calls[0][1];
+    expect(submitted.get('email')).toBe('invited@example.test');
+    expect(submitted.getAll('role')).toEqual(['reviewer']);
+    const close = getByRole(host, 'button', { name: 'Close' }) as HTMLButtonElement;
+    expect(close.disabled).toBe(true);
+    await act(async () => { finish({ token: 'invitation-receipt' }); });
+    expect(host.querySelector('code')?.textContent).toBe('invitation-receipt');
+    expect(close.disabled).toBe(false);
+  });
+
   it('retains failed token input for retry, then discards the revealed secret and submitted draft', async () => {
     vi.mocked(createServiceTokenAction).mockResolvedValueOnce({ error: true }).mockResolvedValueOnce({ token: 'private-created-secret' });
     window.history.replaceState(null, '', '/admin/service-tokens?create=1');
@@ -136,7 +173,11 @@ describe('admin account and token management', () => {
     const { host } = view;
     const name = getByRole(host, 'textbox', { name: 'Name' }) as HTMLInputElement;
     await change(name, 'Index worker');
+    await change(getByRole(host, 'textbox', { name: /Scopes/ }) as HTMLInputElement, 'search:write');
     await click(button(host, 'Issue token'));
+    const submitted = vi.mocked(createServiceTokenAction).mock.calls[0][1];
+    expect(submitted.get('name')).toBe('Index worker');
+    expect(submitted.get('scopes')).toBe('search:write');
     expect(name.value).toBe('Index worker');
     expect(host.textContent).toContain('could not be completed');
     await click(button(host, 'Issue token'));
@@ -167,7 +208,7 @@ describe('admin account and token management', () => {
     expect(submitted.get('returnTo')).toBe('/admin/service-tokens?manage=current');
     const close = getByRole(dialog, 'button', { name: 'Close' }) as HTMLButtonElement;
     expect(close.disabled).toBe(true);
-    expect(button(dialog, 'Revoke').matches(':disabled')).toBe(true);
+    expect(button(dialog, 'Revoke').closest('[inert]')).toBeTruthy();
     await click(close);
     await act(async () => { fireEvent(dialog, new Event('cancel')); });
     expect(location.search).toContain('manage=current');

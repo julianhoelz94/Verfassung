@@ -19,6 +19,7 @@ import { ReaderComparison } from './ReaderComparison';
 import { ReaderIcon, type ReaderIconName } from './ReaderIcon';
 import { ReaderArticle } from './ReaderArticle';
 import styles from './VersionReader.module.css';
+import { ReaderTranslationControl } from './ContentTranslationControlSlot';
 import { WikiPanel } from './WikiPanel';
 import { PageBreadcrumbs, PageChromeSurface, PageContentsBody, PageContentsLayout, PageContentsNavigation, PageMenuBar, PageMenuFrame, PageMenuDivider } from './layout/PageChrome';
 import { useKeepContentsVisible, usePageChromeMetrics } from './layout/usePageChromeMetrics';
@@ -231,6 +232,7 @@ function readerToolbar(model: ReaderSurfaceModel) {
         {historyLink ? <a className={styles.tool} href={historyLink} aria-label={t({en:'History',de:'Geschichte'})}><ReaderIcon name="history" /><span className={styles.toolName}><T value={{en:'History',de:'Geschichte'}} /></span></a> : null}
         <span className={styles.spacer} />
         {tool('search', 'search', t(copy.find))}
+        <ReaderTranslationControl />
         {context ? tool('compare', 'compare', t(copy.compare)) : null}
         {editorial ? <button type="button" className={styles.tool} aria-label={t(ui.countries.code.versions.versionid.page.editThisConstitution)} aria-expanded={panel === 'edit'} data-reader-trigger="edit" aria-controls={panel === 'edit' ? 'reader-edit' : undefined} onClick={() => togglePanel('edit')}><ReaderIcon name="edit" /><span className={styles.contextToolName}>{t(copy.edit)}</span></button> : null}
         {details ? <details className={styles.menuWrap} data-reader-menu open={menu === 'details'}><summary role="button" className={styles.tool} aria-label={t(copy.details)} aria-expanded={menu === 'details'} data-reader-trigger="details" onClick={event => { event.preventDefault(); setMenu(menu === 'details' ? null : 'details'); }}><ReaderIcon name="details" /><span className={styles.toolName}>{t(copy.details)}</span></summary><div className={styles.menu}>{details}</div></details> : null}

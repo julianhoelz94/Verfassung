@@ -1051,7 +1051,6 @@ export const ui = {
       i: { en: "i", de: "i" },
     },
     sitefooter: {
-      textsAreShownAsPublishedInOur: { en: "Texts are shown as published in our catalog, with source and verification labels.", de: "Texte werden wie im Katalog veröffentlicht angezeigt, mit Kennzeichnungen für Quelle und Prüfung." },
       about: { en: "About", de: "Über" },
       sources: { en: "Sources", de: "Quellen" },
       accessibility: { en: "Accessibility", de: "Barrierefreiheit" },

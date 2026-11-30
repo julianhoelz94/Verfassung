@@ -13,8 +13,6 @@ export async function SiteFooter({ showApiDocs = false }: SiteFooterProps) {
   return (
     <footer className="footer">
       <div className="footer-inner">
-        <p>
-          <T value={ui.components.sitefooter.textsAreShownAsPublishedInOur} />{" "}</p>
         <nav aria-label={message(locale, ui.accessibility.footer)}>
           <a href="/about"><T value={ui.components.sitefooter.about} /></a>
           {' · '}

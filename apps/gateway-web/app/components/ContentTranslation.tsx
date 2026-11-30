@@ -9,7 +9,7 @@ import { translateContentAction } from '../content-translation/actions';
 import { T, useLocale, useTranslation } from './TranslationProvider';
 import { ui } from '../../lib/messages';
 import { Inline } from './layout/Layout';
-import { ContentTranslationControlSlot } from './ContentTranslationControlSlot';
+import { ContentTranslationControlSlot, ReaderTranslationContext, type TranslationControlPlacement } from './ContentTranslationControlSlot';
 import styles from './ContentTranslation.module.css';
 
 type ContentTranslationProps = {
@@ -18,7 +18,7 @@ type ContentTranslationProps = {
   authenticated: boolean;
   enabled: boolean;
   alwaysTranslate: boolean;
-  compact?: boolean;
+  placement?: TranslationControlPlacement;
 };
 
 export function ContentTranslation(props: ContentTranslationProps) {
@@ -28,7 +28,7 @@ export function ContentTranslation(props: ContentTranslationProps) {
 }
 
 /** Own translation refs, request state and effects in their original hook order. */
-function useContentTranslation({ children, sourceLanguage, authenticated, enabled, alwaysTranslate, compact = false }: ContentTranslationProps) {
+function useContentTranslation({ children, sourceLanguage, authenticated, enabled, alwaysTranslate, placement = 'inline' }: ContentTranslationProps) {
   const locale = useLocale();
   const t = useTranslation(), tooltipId = useId();
   const controlSlot = useContext(ContentTranslationControlSlot);
@@ -82,7 +82,7 @@ function useContentTranslation({ children, sourceLanguage, authenticated, enable
   const label = t(!authenticated ? ui.contentTranslation.loginRequired : !enabled ? ui.contentTranslation.unavailable : busy ? ui.contentTranslation.translating : translated ? ui.contentTranslation.showOriginal : ui.contentTranslation.translate);
   const controls = { sameLanguage, authenticated, enabled, busy, translated, failed, label, tooltipId, controlSlot, showOriginal,
     requestTranslation: () => { setShowingOriginal(false); void translate(); } };
-  return { controls, compact, failed, translated, locale, sourceLanguage, originalRef, children };
+  return { controls, placement, failed, translated, locale, sourceLanguage, originalRef, children };
 }
 
 /** Keep the keyed translation component stable while rendering its existing source region. */
@@ -91,11 +91,15 @@ function ContentTranslationBody(props: ContentTranslationProps) {
 }
 
 /** Plain presentation calls preserve the authored source DOM and control event boundaries. */
-function renderContentTranslation({ controls, compact, failed, translated, locale, sourceLanguage, originalRef, children }: ReturnType<typeof useContentTranslation>) {
-  return <div className={['content-translation', compact ? styles.wiki : ''].join(' ')}>
-    {translationControls(controls, compact)}
-    {compact && failed ? <p className={styles.error} role="alert"><T value={ui.contentTranslation.failed} /></p> : null}
-    <div ref={originalRef} data-content-translation lang={translated ? locale : sourceLanguage === 'auto' ? undefined : sourceLanguage}>{children}</div>
+function renderContentTranslation({ controls, placement, failed, translated, locale, sourceLanguage, originalRef, children }: ReturnType<typeof useContentTranslation>) {
+  const control = translationControls(controls, placement);
+  const readerToolbar = placement === 'reader-toolbar';
+  return <div className={['content-translation', placement === 'compact' ? styles.wiki : ''].join(' ')}>
+    {readerToolbar ? null : control}
+    {placement !== 'inline' && failed ? <p className={styles.error} role="alert"><T value={ui.contentTranslation.failed} /></p> : null}
+    <ReaderTranslationContext.Provider value={readerToolbar ? control : null}>
+      <div ref={originalRef} data-content-translation lang={translated ? locale : sourceLanguage === 'auto' ? undefined : sourceLanguage}>{children}</div>
+    </ReaderTranslationContext.Provider>
   </div>;
 }
 
@@ -104,11 +108,13 @@ type TranslationControls = {
   label: string; tooltipId: string; controlSlot: HTMLElement | null | undefined; showOriginal: () => void; requestTranslation: () => void;
 };
 
-/** Keep compact control slots and ordinary consent controls in their original DOM positions. */
-function translationControls(model: TranslationControls, compact: boolean) {
-  const { sameLanguage, controlSlot } = model;
-  const iconControl = translationIconControl(model);
-  return compact ? controlSlot === undefined ? iconControl : controlSlot ? createPortal(iconControl, controlSlot) : null : !sameLanguage ? translationConsentToolbar(model) : null;
+function translationControls(model: TranslationControls, placement: TranslationControlPlacement) {
+  if (model.sameLanguage) return null;
+  if (placement === 'inline') return translationConsentToolbar(model);
+  const slot = model.controlSlot;
+  const icon = translationIconControl(model, placement === 'reader-toolbar' || slot !== undefined);
+  if (placement === 'compact' && slot !== undefined) return slot && createPortal(icon, slot);
+  return icon;
 }
 
 /** Keep ordinary consent/error actions and their event callbacks in the existing inline toolbar. */
@@ -123,12 +129,12 @@ function translationConsentToolbar({ authenticated, enabled, busy, translated, f
 }
 
 /** Render the same accessible icon, tooltip and disabled/sign-in state without changing component identity. */
-function translationIconControl({ sameLanguage, authenticated, enabled, busy, translated, label, tooltipId, controlSlot, showOriginal, requestTranslation }: TranslationControls) {
+function translationIconControl({ authenticated, enabled, busy, translated, label, tooltipId, showOriginal, requestTranslation }: TranslationControls, slotted: boolean) {
   const Icon = busy ? LoaderCircle : translated ? Undo2 : Languages;
-  return !sameLanguage ? <span className={styles.toolbar} data-slotted={controlSlot !== undefined}><span className={styles.control}>
-    {!authenticated ? <Link href="/login" className={styles.button} aria-label={label} aria-describedby={tooltipId}><Languages className={styles.icon} aria-hidden="true" /></Link> : <button type="button" className={styles.button} aria-label={label} aria-describedby={tooltipId} aria-busy={busy} onClick={() => { if (translated) showOriginal(); else requestTranslation(); }} disabled={!enabled || busy}><Icon className={[styles.icon, busy ? styles.busy : ''].join(' ')} aria-hidden="true" /></button>}
+  return <span className={styles.toolbar} data-slotted={slotted}><span className={styles.control}>
+    {!authenticated ? <Link href="/login" className={styles.button} aria-label={label} aria-describedby={tooltipId}><Languages className={styles.icon} aria-hidden="true" /></Link> : <button type="button" className={styles.button} aria-label={label} aria-describedby={tooltipId} aria-busy={busy} onClick={translated ? showOriginal : enabled ? requestTranslation : undefined} aria-disabled={!enabled || busy} disabled={busy}><Icon className={[styles.icon, busy ? styles.busy : ''].join(' ')} aria-hidden="true" /></button>}
     <span id={tooltipId} role="tooltip" className={styles.tooltip}>{label}</span>
-  </span></span> : null;
+  </span></span>;
 }
 
 /** Select only opted-in authored nodes in the nearest translation region, preserving encounter order. */

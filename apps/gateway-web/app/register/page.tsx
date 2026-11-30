@@ -9,7 +9,7 @@ import { Stack } from '../components/layout/Layout';
 export default async function RegisterPage({ searchParams }: { searchParams: Promise<{ sent?: string; error?: string }> }) {
   const params = await searchParams;
   const enabled = await requestRegistrationStatus();
-  return <FocusedPage width="reading" header={<PageHeader title={<T value={ui.attrs.registerPagePageHeaderTitleRegister} />} meta={<T value={ui.attrs.registerPagePageHeaderMetaCreateA} />} />}>
+  return <FocusedPage header={<PageHeader title={<T value={ui.attrs.registerPagePageHeaderTitleRegister} />} meta={<T value={ui.attrs.registerPagePageHeaderMetaCreateA} />} />}>
 
     {!enabled ? <Alert tone="info"><T value={ui.register.page.registrationIsCurrentlyClosed} /></Alert> : params.sent ? (
       <Alert tone="success"><T value={ui.register.page.ifThisAddressCanBeRegisteredYou} /></Alert>

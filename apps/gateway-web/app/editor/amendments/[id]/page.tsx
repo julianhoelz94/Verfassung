@@ -197,7 +197,6 @@ export default async function AmendmentDetailPage(
   if (!canVisitEditor(user.roles)) {
     return (
       <WorkspacePage
-        width="content"
         header={
           <PageHeader
             title={<T value={ui.attrs.editorAmendmentsIdPagePageHeaderTitle} />}
@@ -226,7 +225,6 @@ export default async function AmendmentDetailPage(
   if (!constitutionId) {
     return (
       <WorkspacePage
-        width="content"
         header={
           <PageHeader
             title={
@@ -377,7 +375,6 @@ export default async function AmendmentDetailPage(
 
   return (
     <WorkspacePage
-      width="content"
       className={styles.page}
       header={
         <PageHeader

@@ -18,7 +18,7 @@ export default async function DatenschutzPage() {
   const page = localized ?? await publicLegalPage('datenschutz');
   if (!page) notFound();
   return (
-    <ReaderPage width="reading" header={<PageHeader title={<T value={ui.attrs.datenschutzPagePageHeaderTitleDatenschutzerklaRung} />} meta={new Date(page.createdAt).toLocaleDateString(locale === 'de' ? 'de-DE' : 'en-US')} />}>
+    <ReaderPage header={<PageHeader title={<T value={ui.attrs.datenschutzPagePageHeaderTitleDatenschutzerklaRung} />} meta={new Date(page.createdAt).toLocaleDateString(locale === 'de' ? 'de-DE' : 'en-US')} />}>
 
       {locale === 'en' && !localized ? <p>{message(locale, ui.legal.englishUnavailable)}</p> : null}
       <div className="legal-page-content" lang={localized ? 'en' : 'de'}>{page.content}</div>

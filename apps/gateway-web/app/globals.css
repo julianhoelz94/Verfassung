@@ -551,7 +551,7 @@ summary {
 }
 
 .text-column {
-  max-width: var(--measure);
+  max-width: var(--constitution-measure);
   font-family: var(--font-text);
   font-size: var(--text-md);
   line-height: var(--leading-reading);
@@ -1838,7 +1838,6 @@ button.article-toggle:disabled::after {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.65;
-  max-width: 75ch;
 }
 
 .footer-link-button {
@@ -1973,7 +1972,7 @@ form[aria-busy='true'] :where(button, .btn) { cursor: progress; }
 .country-history .page-header { padding-bottom: var(--space-3); }
 .country-history .lede { max-width: 44rem; text-align: center; margin-inline: auto; }
 .country-history .history-event-filter { justify-content: center; }
-.history-timeline { min-width: 0; max-width: 64rem; margin-inline: auto; }
+.history-timeline { min-width: 0; }
 .history-timeline > .muted { text-align: center; font-size: var(--text-sm); margin-bottom: var(--space-3); }
 .history-controls { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: center; gap: var(--space-3) var(--space-5); margin-block: var(--space-3); }
 .history-controls .field { display: grid; gap: var(--space-2); margin: 0; }
@@ -1992,7 +1991,6 @@ form[aria-busy='true'] :where(button, .btn) { cursor: progress; }
 .history-preview { position: fixed; z-index: 1000; left: clamp(1rem, calc(var(--history-preview-x) - 10rem), calc(100vw - 21rem)); width: min(20rem, calc(100vw - 2rem)); transform: translateY(-100%); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-ink); box-shadow: var(--shadow-2); font-size: var(--text-sm); line-height: var(--leading-normal); overflow-wrap: anywhere; overflow-y: auto; }
 .history-preview-below { transform: none; }
 .history-preview .history-kind { margin-bottom: var(--space-1); }
-.history-details, .history-list, .history-status { width: 100%; max-width: 48rem; margin-inline: auto; }
 .history-details .history-kind { margin-bottom: 0; }
 .history-status { margin-top: var(--space-5); }
 .history-details > [hidden] { display: none !important; }

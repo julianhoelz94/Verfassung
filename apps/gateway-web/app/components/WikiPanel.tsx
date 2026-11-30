@@ -17,7 +17,7 @@ export function WikiPanel({ id, title, children, actions, onClose, hidden }: Wik
   }}>
     <div className={styles.header}><div className={styles.eyebrow}>{t(readerUi.context)}</div><div className={styles.controls}><div ref={setTranslationSlot} className={styles.translation} /><button type="button" className={styles.close} aria-label={t(readerUi.closeWiki)} onClick={onClose}><ReaderIcon name="close" /></button></div></div>
     <h2 className={styles.title}>{title}</h2>
-    <ContentTranslationControlSlot.Provider value={translationSlot}><div className={styles.content}>{children}</div></ContentTranslationControlSlot.Provider>
+    <ContentTranslationControlSlot.Provider value={translationSlot}>{children}</ContentTranslationControlSlot.Provider>
     {actions ? <div className={styles.actions}>{actions}</div> : null}
   </section>;
 }

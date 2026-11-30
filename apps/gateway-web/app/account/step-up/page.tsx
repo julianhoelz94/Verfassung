@@ -20,7 +20,7 @@ export default async function StepUpPage(props: StepUpPageProps) {
     redirect(loginHref('/account/step-up', searchParams));
   }
   return (
-    <FocusedPage width="reading" header={<PageHeader title={<T value={ui.attrs.accountStepUpPagePageHeaderTitleConfirm} />} meta={<T value={ui.attrs.accountStepUpPagePageHeaderMetaPublishing} />} />}>
+    <FocusedPage header={<PageHeader title={<T value={ui.attrs.accountStepUpPagePageHeaderTitleConfirm} />} meta={<T value={ui.attrs.accountStepUpPagePageHeaderMetaPublishing} />} />}>
 
       {searchParams.error ? <Alert tone="error"><T value={ui.account.stepUp.page.thatAuthenticatorCodeCouldNotBeVerified} /></Alert> : null}
       <Card>

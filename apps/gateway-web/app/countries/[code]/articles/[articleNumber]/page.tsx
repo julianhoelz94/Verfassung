@@ -47,7 +47,7 @@ export default async function ArticleHistoryPage(props: HistoryPageProps) {
 
   if (error) {
     return (
-      <ReaderPage width="reading">
+      <ReaderPage>
         <ServiceUnavailable
           service={ui.services.catalog}
           retryHref={`/countries/${params.code}/articles/${encodeURIComponent(articleNumber)}`}
@@ -93,7 +93,7 @@ export default async function ArticleHistoryPage(props: HistoryPageProps) {
   }
 
   return (
-    <ReaderPage width="reading" header={<PageHeader
+    <ReaderPage header={<PageHeader
         breadcrumbs={[
           { href: '/', label: <T value={ui.nav.countries} /> },
           { href: `/countries/${country.isoCode}`, label: country.name },

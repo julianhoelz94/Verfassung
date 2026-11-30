@@ -1,15 +1,12 @@
 import type { ComponentPropsWithoutRef } from 'react';
 import styles from './page.module.css';
 
-export type PageWidth = 'reading' | 'content';
-type PageMainProps = ComponentPropsWithoutRef<'main'> & { width?: PageWidth };
-
-export function PageMain({ children, className, width = 'reading', ...props }: PageMainProps) {
+export function PageMain({ children, className, ...props }: ComponentPropsWithoutRef<'main'>) {
   return (
     <main
       {...props}
       id="main-content"
-      className={['page', styles.page, styles[width], className].filter(Boolean).join(' ')}
+      className={['page', styles.page, className].filter(Boolean).join(' ')}
       tabIndex={-1}
     >
       {children}

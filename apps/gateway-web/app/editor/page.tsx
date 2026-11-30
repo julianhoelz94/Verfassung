@@ -39,7 +39,6 @@ export default async function EditorPage(props: EditorPageProps) {
   if (!canEdit && !canReview && !canPublish) {
     return (
       <WorkspacePage
-        width="reading"
         header={
           <PageHeader
             title={<T value={ui.attrs.editorPagePageHeaderTitleEditor} />}

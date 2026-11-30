@@ -21,7 +21,6 @@ nav.menu {
 .sectionHeading h2 { font: 400 var(--text-xl)/1.4 var(--font-heading); margin: 0; }
 .sectionHeading p { flex-basis: 100%; max-width: 65ch; margin: 0; color: var(--color-ink-2); font-size: var(--text-sm); line-height: 1.7; }
 .count { font-size: var(--text-xs); color: var(--color-ink-2); }
-.reading { max-width: var(--measure); }
 .workspace :where([id]) { scroll-margin-top: var(--page-anchor-offset); }
 
 @media (max-width: 1024px) {

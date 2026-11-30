@@ -15,7 +15,7 @@ export default async function AnnotationsPage({ params }: { params: Promise<{ ve
   function collect(entries: OrderedEntry[]) { for (const entry of entries) { if (entry.format === 'footnote') notes.push(entry); if (entry.node) collect(entry.node.content); } }
   snapshot.roots.forEach(root => collect(root.content));
   const href = version.countryCode ? `/countries/${version.countryCode}/versions/${versionId}` : `/jurisdictions/${version.jurisdictionId}/versions/${versionId}`;
-  return <CollectionPage width="content" header={<PageHeader title={<T value={migrationUi.annotations} />} />}>
+  return <CollectionPage header={<PageHeader title={<T value={migrationUi.annotations} />} />}>
     <p><a href={href}><T value={migrationUi.fullText} /></a></p>
     <OrderedContentTree entries={notes} />
   </CollectionPage>;

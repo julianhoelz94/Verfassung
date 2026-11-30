@@ -21,7 +21,7 @@ export default async function PublicDocumentPage(props: { params: Promise<{ id: 
   const attachments = document.revision.attachments ?? [];
   const primaryFileHref = authorization ? `/documents/command?action=file&documentId=${encodeURIComponent(id)}&revision=${document.revision.revision}` : `/api/document/documents/${encodeURIComponent(id)}/revisions/${document.revision.revision}/file`;
   const attachmentHref = (attachmentId: string) => authorization ? `${primaryFileHref}&attachmentId=${encodeURIComponent(attachmentId)}` : `/api/document/documents/${encodeURIComponent(id)}/revisions/${document.revision.revision}/attachments/${encodeURIComponent(attachmentId)}/file`;
-  return <ReaderPage width="reading" header={<PageHeader title={document.revision.title} meta={query.revision ? <><T value={reviewUi.documentRevision} /> {document.revision.revision}</> : undefined}
+  return <ReaderPage header={<PageHeader title={document.revision.title} meta={query.revision ? <><T value={reviewUi.documentRevision} /> {document.revision.revision}</> : undefined}
       actions={document.revision.fileName ? <a className="btn btn-primary" href={primaryFileHref}><T value={ui.documents.id.page.download} /> {document.revision.fileName}</a> : null} />}>
 
     {document.revision.description ? <p>{document.revision.description}</p> : null}

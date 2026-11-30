@@ -66,7 +66,7 @@ export default async function AmendmentsPage(props: AmendmentsPageProps) {
   }
   if (!canVisitEditor(user.roles)) {
     return (
-      <CollectionPage width="content" header={<PageHeader title={<T value={ui.attrs.editorAmendmentsPagePageHeaderTitleLegal} />} meta={<SignedInSummary email={user.email} noEditorialRole />} />}>
+      <CollectionPage header={<PageHeader title={<T value={ui.attrs.editorAmendmentsPagePageHeaderTitleLegal} />} meta={<SignedInSummary email={user.email} noEditorialRole />} />}>
 
       </CollectionPage>
     );
@@ -88,7 +88,7 @@ export default async function AmendmentsPage(props: AmendmentsPageProps) {
     : '/editor/amendments/new';
 
   return (
-    <CollectionPage width="content" header={<PageHeader
+    <CollectionPage header={<PageHeader
         title={<T value={ui.attrs.editorAmendmentsPagePageHeaderTitleLegal} />}
         eyebrow={<T value={ui.attrs.editorAmendmentsPagePageHeaderEyebrowEditorial} />}
         meta={<SignedInSummary email={user.email} roles={user.roles} />}

@@ -20,7 +20,7 @@ export default async function ImpressumPage() {
   const details = await publicImprintDetails();
   if (!page) notFound();
   return (
-    <ReaderPage width="reading" header={<PageHeader title={<T value={ui.attrs.impressumPagePageHeaderTitleImpressum} />} />}>
+    <ReaderPage header={<PageHeader title={<T value={ui.attrs.impressumPagePageHeaderTitleImpressum} />} />}>
 
       {locale === 'en' && !localized ? <p>{message(locale, ui.legal.englishUnavailable)}</p> : null}
       <div className="legal-page-content" lang={localized ? 'en' : 'de'}>{page.content}</div>

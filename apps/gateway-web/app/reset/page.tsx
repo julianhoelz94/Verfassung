@@ -12,7 +12,7 @@ type ResetPageProps = {
 export default async function ResetPage(props: ResetPageProps) {
   const searchParams = await props.searchParams;
   return (
-    <FocusedPage width="reading" header={<PageHeader
+    <FocusedPage header={<PageHeader
         title={<T value={ui.attrs.resetPagePageHeaderTitleResetPassword} />}
         meta={<T value={ui.attrs.resetPagePageHeaderMetaEnterYour} />}
       />}>

@@ -34,7 +34,7 @@ export default async function CountryPage({ params, searchParams }: Props) {
   const { code } = await params;
   let country: CountryDetail | null;
   try { country = await getCountry(code); } catch {
-    return <CollectionPage width="content"><ServiceUnavailable service={ui.services.catalog} retryHref={`/countries/${code}`} /></CollectionPage>;
+    return <CollectionPage><ServiceUnavailable service={ui.services.catalog} retryHref={`/countries/${code}`} /></CollectionPage>;
   }
   if (!country) notFound();
   const [wikiResult, collections, user, locale] = await Promise.all([

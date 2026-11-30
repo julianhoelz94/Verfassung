@@ -65,7 +65,7 @@ type MfaPresentation = {
 /** Keeps enrollment and challenge forms at their original positions and carries the safe return target. */
 function renderMfaChallenge({ locale, setup, searchParams, next, user, enroll, secret, qrDataUrl }: MfaPresentation) {
   return (
-    <FocusedPage width="reading" header={<PageHeader
+    <FocusedPage header={<PageHeader
         title={message(locale, enroll ? ui.loginFeedback.setupAuthenticator : ui.loginFeedback.authenticatorCode)}
         meta={message(locale, enroll ? ui.loginFeedback.setupBeforeSignIn : ui.loginFeedback.enterCode)}
       />}>

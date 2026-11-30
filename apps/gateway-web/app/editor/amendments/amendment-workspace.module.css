@@ -23,5 +23,5 @@
 .history :global(.revision-panel-desktop) { display:block; }
 .history :global(.revision-panel-desktop) { position:static;max-height:none; }
 .workspace [hidden] { display:none!important; }
-@media(max-width:680px) { .body { padding-inline:var(--space-4); }.pair { padding:var(--gap-field); }.menuSave { margin-left:0; } }
+@media(max-width:680px) { .pair { padding:var(--gap-field); }.menuSave { margin-left:0; } }
 .passages nav a { min-height:44px;align-content:center; }

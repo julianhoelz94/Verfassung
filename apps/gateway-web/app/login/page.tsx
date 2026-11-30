@@ -35,7 +35,7 @@ export default async function LoginPage(props: LoginPageProps) {
   const registrationEnabled = await requestRegistrationStatus();
 
   return (
-    <FocusedPage width="reading" header={<PageHeader
+    <FocusedPage header={<PageHeader
         title={<T value={ui.attrs.loginPagePageHeaderTitleLogIn} />}
         meta={<T value={reviewUi.signInHint} />}
       />}>

@@ -14,7 +14,7 @@ type ErrorPageProps = {
 
 export default function ErrorPage({ error, reset }: ErrorPageProps) {
   return (
-    <FocusedPage width="reading">
+    <FocusedPage>
       <section className="status-panel" role="alert">
         <h1><T value={ui.error.somethingWentWrong} /></h1>
         <p><T value={ui.error.thisPageCouldNotBeShownOther} /></p>

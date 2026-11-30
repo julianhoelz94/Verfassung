@@ -5,6 +5,9 @@ import { requestStartMfaEnroll } from '../../lib/identity-client';
 import { requireAdminPage } from '../../lib/admin';
 import LoginPage from './page';
 import MfaPage from './mfa/page';
+import RegisterPage from '../register/page';
+import ConfirmRegistrationPage from '../register/confirm/page';
+import OAuthAuthorizePage from '../oauth/authorize/page';
 
 vi.mock('next/navigation', () => ({ redirect: (href: string) => { throw new Error(`redirect:${href}`); }, useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('../../lib/session', () => ({ currentUser: vi.fn(), mfaChallengeToken: vi.fn() }));
@@ -25,6 +28,24 @@ beforeEach(() => {
 function markupDocument(markup: string) {
   return new DOMParser().parseFromString(markup, 'text/html');
 }
+
+describe('focused account pages', () => {
+  it('shows the registration status and preserves the confirmation token in the setup form', async () => {
+    const register = markupDocument(renderToStaticMarkup(await RegisterPage({ searchParams: Promise.resolve({}) })));
+    expect(register.querySelector('main[data-template="focused"] [role="status"]')?.textContent).toMatch(/registration is currently closed/i);
+    const confirm = markupDocument(renderToStaticMarkup(await ConfirmRegistrationPage({ searchParams: Promise.resolve({ token: 'invitation' }) })));
+    expect(confirm.querySelector<HTMLInputElement>('main[data-template="focused"] form input[name="token"]')?.value).toBe('invitation');
+  });
+
+  it('carries the client through sign-in when a visitor opens the consent page', async () => {
+    const page = await OAuthAuthorizePage({ searchParams: Promise.resolve({ client_id: 'research' }) });
+    const link = markupDocument(renderToStaticMarkup(page)).querySelector<HTMLAnchorElement>('main[data-template="focused"] a');
+    const next = new URL(link!.href).searchParams.get('next')!;
+    const consent = new URL(next, 'https://atlas.example');
+    expect(consent.pathname).toBe('/oauth/authorize');
+    expect(consent.searchParams.get('client_id')).toBe('research');
+  });
+});
 
 describe('login pages carry the intended page', () => {
   it('includes a safe ordinary destination in the password form', async () => {

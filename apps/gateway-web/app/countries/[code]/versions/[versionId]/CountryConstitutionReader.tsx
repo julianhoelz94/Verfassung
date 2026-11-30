@@ -27,7 +27,7 @@ export async function CountryConstitutionReader({ code, versionId, error, initia
   const locale = await currentLocale(), params = { code, versionId };
   const href = `/countries/${params.code}/versions/${params.versionId}`;
   const data = await Promise.all([getCountry(params.code), getVersion(params.versionId), listAllUnits(params.versionId, true), getReaderOutline(params.versionId)]).catch(() => null);
-  if (!data) return <ReaderPage width="content"><ServiceUnavailable service={ui.services.content} retryHref={href} /></ReaderPage>;
+  if (!data) return <ReaderPage><ServiceUnavailable service={ui.services.content} retryHref={href} /></ReaderPage>;
   const [country, snapshot, articles, outline] = data;
   const context = publicSnapshotContext(country, snapshot);
   if (!country || !snapshot || !context) notFound();

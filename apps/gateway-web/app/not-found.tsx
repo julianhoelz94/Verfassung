@@ -5,7 +5,7 @@ import { ui } from '../lib/messages';
 
 export default function NotFound() {
   return (
-    <FocusedPage width="reading">
+    <FocusedPage>
       <StatusMessage
         title={<T value={ui.notFound.title} />}
         message={<T value={ui.notFound.message} />}

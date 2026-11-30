@@ -5,8 +5,9 @@
   padding: clamp(var(--space-5), 4vw, var(--space-7)) var(--gutter) var(--space-8);
 }
 
-.reading { max-width: calc(var(--measure) + 2 * var(--gutter)); }
-.content { max-width: var(--content-max); }
+.page[data-template='focused'] form {
+  max-width: var(--measure);
+}
 
 @media print {
   .page { max-width: none; padding: 0; }

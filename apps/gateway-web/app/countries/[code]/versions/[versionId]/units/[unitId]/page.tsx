@@ -9,7 +9,7 @@ export default async function UnitPage({ params }: { params: Promise<{ code: str
   const { code, versionId, unitId } = await params;
   let unit;
   try { unit = await getUnit(versionId, unitId); }
-  catch { return <ReaderPage width="content"><ServiceUnavailable service={ui.services.content} retryHref={`/countries/${code}/versions/${versionId}/units/${unitId}`} /></ReaderPage>; }
+  catch { return <ReaderPage><ServiceUnavailable service={ui.services.content} retryHref={`/countries/${code}/versions/${versionId}/units/${unitId}`} /></ReaderPage>; }
   if (!unit || unit.versionId !== versionId) notFound();
   return CountryConstitutionReader({ code, versionId,
     initialPassage: { id: unit.id, legacyId: `article-${unit.articleNumber}` } });

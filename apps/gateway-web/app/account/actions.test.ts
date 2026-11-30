@@ -31,14 +31,15 @@ const adminCommands = [
   { name: 'issue password reset', run: () => actions.issueResetAction({}, form({ userId: 'subject' })), path: '/users/subject/password-resets', method: 'POST', body: undefined, result: { resetToken: 'one-use-reset' }, expected: { token: 'one-use-reset' } },
   { name: 'disable account', run: () => actions.disableUserAction(form({ userId: 'subject' })), path: '/users/subject/disable', method: 'POST', body: undefined, redirect: '/admin/users' },
   { name: 'enable account', run: () => actions.enableUserAction(form({ userId: 'subject' })), path: '/users/subject/enable', method: 'POST', body: undefined, redirect: '/admin/users' },
-  { name: 'update roles', run: () => actions.updateRolesAction(form({ userId: 'subject', role: ['editor', 'publisher'] })), path: '/users/subject/roles', method: 'PUT', body: { roles: ['editor', 'publisher'] }, redirect: '/admin/users', stepUp: true },
-  { name: 'create service token', run: () => actions.createServiceTokenAction({}, form({ name: '  Index worker  ', scopes: ' search:write, audit:write, ' })), path: '/service-tokens', method: 'POST', body: { name: 'Index worker', scopes: ['search:write', 'audit:write'] }, result: { token: 'private-service-token' }, expected: { token: 'private-service-token' }, stepUp: true },
-  { name: 'rotate service token', run: () => actions.rotateServiceTokenAction({}, form({ tokenId: 'service-key' })), path: '/service-tokens/service-key/rotate', method: 'POST', body: {}, result: { token: 'replacement-service-token' }, expected: { token: 'replacement-service-token' }, stepUp: true },
-  { name: 'revoke service token', run: () => actions.revokeServiceTokenAction(form({ tokenId: 'service-key' })), path: '/service-tokens/service-key', method: 'DELETE', body: undefined, redirect: '/admin/users', stepUp: true },
+  { name: 'update roles', run: () => actions.updateRolesAction(form({ userId: 'subject', role: ['editor', 'publisher'] })), path: '/users/subject/roles', method: 'PUT', body: { roles: ['editor', 'publisher'] }, redirect: '/admin/users' },
+  { name: 'create service token', run: () => actions.createServiceTokenAction({}, form({ name: '  Index worker  ', scopes: ' search:write, audit:write, ' })), path: '/service-tokens', method: 'POST', body: { name: 'Index worker', scopes: ['search:write', 'audit:write'] }, result: { token: 'private-service-token' }, expected: { token: 'private-service-token' } },
+  { name: 'rotate service token', run: () => actions.rotateServiceTokenAction({}, form({ tokenId: 'service-key' })), path: '/service-tokens/service-key/rotate', method: 'POST', body: {}, result: { token: 'replacement-service-token' }, expected: { token: 'replacement-service-token' } },
+  { name: 'revoke service token', run: () => actions.revokeServiceTokenAction(form({ tokenId: 'service-key' })), path: '/service-tokens/service-key', method: 'DELETE', body: undefined, redirect: '/admin/service-tokens' },
 ];
 
 describe('account administration is restricted to administrators', () => {
   for (const command of adminCommands) {
+    const adminPage = command.path.startsWith('/service-tokens') ? '/admin/service-tokens' : '/admin/users';
     it(`${command.name} sends the specified command and presents its outcome`, async () => {
       result = command.result ?? {};
       if (command.redirect) await expect(command.run()).rejects.toThrow(`redirect:${command.redirect}`);
@@ -46,23 +47,45 @@ describe('account administration is restricted to administrators', () => {
       expect(requests).toEqual([{ path: command.path, method: command.method, body: command.body, bearer: 'Bearer account-session' }]);
     });
     it.each(['viewer', 'editor', 'reviewer', 'publisher'])(`${command.name} rejects a %s before any write`, async role => {
-      roles = [role]; await expect(command.run()).rejects.toThrow('redirect:/admin/users?error=forbidden'); expect(requests).toEqual([]);
+      roles = [role]; await expect(command.run()).rejects.toThrow(`redirect:${adminPage}?error=forbidden`); expect(requests).toEqual([]);
     });
     it(`${command.name} rejects anonymous submissions`, async () => {
       jar.values.clear(); await expect(command.run()).rejects.toThrow('redirect:/login'); expect(requests).toEqual([]);
     });
     it(`${command.name} does not report success after upstream rejection`, async () => {
       status = 409; result = { code: 'conflict' };
-      if (command.redirect) await expect(command.run()).rejects.toThrow('redirect:/admin/users?error=1');
+      if (command.redirect) await expect(command.run()).rejects.toThrow(`redirect:${adminPage}?error=1`);
       else expect(await command.run()).toEqual({ error: true });
       expect(requests).toHaveLength(1);
     });
-    if (command.stepUp) it(`${command.name} routes stale proof to fresh verification`, async () => {
+    it(`${command.name} routes stale proof to fresh verification`, async () => {
       status = 403; result = { code: 'step_up_required' };
-      await expect(command.run()).rejects.toThrow('redirect:/account/step-up?returnTo=%2Fadmin%2Fusers');
+      await expect(command.run()).rejects.toThrow(`redirect:/account/step-up?returnTo=${encodeURIComponent(adminPage)}`);
       expect(requests).toHaveLength(1);
     });
   }
+  it('retains filters after a command and the selected token through step-up', async () => {
+    const data = form({ tokenId: 'service-key', returnTo: '/admin/service-tokens?q=example&manage=service-key' });
+    await expect(actions.revokeServiceTokenAction(data)).rejects.toThrow('redirect:/admin/service-tokens?q=example');
+    status = 403; result = { code: 'step_up_required' };
+    await expect(actions.rotateServiceTokenAction({}, data)).rejects.toThrow('redirect:/account/step-up?returnTo=%2Fadmin%2Fservice-tokens%3Fq%3Dexample%26manage%3Dservice-key');
+  });
+
+  it.each([
+    ['invite', actions.inviteUserAction, '/admin/users?q=editor&create=1'],
+    ['reset', actions.issueResetAction, '/admin/users?q=editor&manage=subject'],
+  ] as const)('returns %s to the originating account dialog for a fresh proof', async (_name, command, returnTo) => {
+    status = 403; result = { code: 'step_up_required' };
+    await expect(command({}, form({ email: 'editor@example.test', userId: 'subject', returnTo })))
+      .rejects.toThrow('redirect:/account/step-up?returnTo=' + encodeURIComponent(returnTo));
+    expect(requests).toHaveLength(1);
+  });
+
+  it('limits submitted management return paths to the command’s own list', async () => {
+    const data = form({ userId: 'subject', returnTo: 'https://outside.example/?manage=subject' });
+    await expect(actions.enableUserAction(data)).rejects.toThrow('redirect:/admin/users');
+  });
+
   it('defaults invitations to viewer and supports the existing comma-separated role form', async () => {
     result = { inviteToken: 'one-use-invite' };
     await actions.inviteUserAction({}, form({ email: 'invited@example.test' }));

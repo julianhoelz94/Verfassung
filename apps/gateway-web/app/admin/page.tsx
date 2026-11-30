@@ -1,35 +1,52 @@
 import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
 import { T } from '../components/TranslationProvider';
 import { ui } from '../../lib/messages';
 import { reviewUi } from '../../lib/ui-review-messages';
 import { AdminForbidden } from '../components/AdminForbidden';
-import { CollectionPage } from '../components/layout/templates';
-import { Card, PageHeader } from '../components/ui';
 import { requireAdminPage } from '../../lib/admin';
-import { Grid } from '../components/layout/Layout';
+import { adminSectionDetails, type AdminSection } from '../../lib/admin-sections';
+import { Inline } from '../components/layout/Layout';
+import { WorkCollectionGroup, WorkCollectionRow, WorkCollectionSection } from '../components/layout/WorkCollection';
+import collection from '../components/layout/WorkCollection.module.css';
+import { AdminSectionIcon, AdminWorkspace } from './AdminWorkspace';
+
+const groups = [
+  { title: reviewUi.peopleAccess, sections: ['users', 'tokens', 'access'] },
+  { title: { en: 'Website and content', de: 'Website und Inhalte' }, sections: ['settings', 'legal'] },
+] as const;
+
+function sectionRow(section: AdminSection) {
+  const { href, label, title, description } = adminSectionDetails[section];
+  return (
+    <WorkCollectionRow key={section} icon={<AdminSectionIcon section={section} />}
+      title={<Link href={href} className={collection.rowTitle}><T value={title ?? label} /></Link>}
+      details={<T value={description} />} status={null}
+      actions={<Link href={href} className={collection.rowAction}>
+        <T value={{ en: 'Open', de: 'Öffnen' }} /><span className="sr-only"> · <T value={title ?? label} /></span>
+        <ArrowRight size={15} aria-hidden="true" />
+      </Link>} />
+  );
+}
 
 export default async function AdminIndexPage() {
   if (!(await requireAdminPage())) return <AdminForbidden title={ui.forbidden.admin} />;
-  const groups = [
-    { title: reviewUi.peopleAccess, links: [
-      { href: '/admin/users', title: ui.admin.page.users, hint: ui.admin.page.inviteAccountsSetRolesAndRevokeSessions },
-      { href: '/admin/anonymous-browsing', title: ui.admin.page.anonymousBrowsing, hint: ui.admin.page.controlVisitorAccessAndApiCallRates },
-      { href: '/admin/settings', title: reviewUi.siteSettings, hint: reviewUi.siteSettingsHint },
-    ] },
-    { title: reviewUi.contentManagement, links: [
-      { href: '/admin/constitutions', title: ui.admin.page.outlines, hint: ui.admin.page.createConstitutionsAndEditTheirSectionOutline },
-      { href: '/import', title: ui.admin.page.import, hint: ui.admin.page.loadAJsonCorpusAndFollowThe },
-      { href: '/admin/legal/impressum', title: reviewUi.legalPages, hint: ui.attrs.adminLegalKeyPagePageHeaderMeta },
-    ] },
-  ];
-  return <CollectionPage width="content" header={<PageHeader title={<T value={ui.attrs.adminPagePageHeaderTitleAdmin} />} meta={<T value={reviewUi.adminHint} />} />}>
-
-    {groups.map(group => <section key={group.title.en}>
-      <h2 className="section-title"><T value={group.title} /></h2>
-      <Grid >{group.links.map(link => <Card key={link.href}>
-        <h3 className="card-title"><Link href={link.href}><T value={link.title} /></Link></h3>
-        <p className="muted"><T value={link.hint} /></p>
-      </Card>)}</Grid>
-    </section>)}
-  </CollectionPage>;
+  return (
+    <AdminWorkspace section="overview">
+      <div className={collection.groups}>
+        {groups.map(group => (
+          <WorkCollectionGroup key={group.title.en} title={<T value={group.title} />}>
+            <WorkCollectionSection>{group.sections.map(sectionRow)}</WorkCollectionSection>
+          </WorkCollectionGroup>
+        ))}
+        <section>
+          <h3 className="section-title"><T value={{ en: 'Editorial work', de: 'Redaktionelle Arbeit' }} /></h3>
+          <Inline gap="field">
+            <Link href="/import"><T value={ui.admin.page.import} /></Link>
+            <Link href="/admin/constitutions"><T value={ui.admin.page.outlines} /></Link>
+          </Inline>
+        </section>
+      </div>
+    </AdminWorkspace>
+  );
 }

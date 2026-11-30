@@ -1,4 +1,4 @@
-import { reviewUi } from '../../../lib/ui-review-messages';
+import { AdminWorkspace } from '../AdminWorkspace';
 import Link from 'next/link';
 import { NavigatingActionForm } from '../../components/NavigatingActionForm';
 import { LocalizedRegion } from '../../components/LocalizedRegion';
@@ -6,8 +6,8 @@ import { T } from '../../components/TranslationProvider';
 import { ui } from '../../../lib/messages';
 import { cookies } from 'next/headers';
 import { AdminForbidden } from '../../components/AdminForbidden';
-import { SettingsPage } from '../../components/layout/templates';
-import { Alert, Button, Card, Input, Select, PageHeader } from '../../components/ui';
+import { SettingsLayout } from '../../components/layout/templates';
+import { Alert, Button, Card, Input, Select } from '../../components/ui';
 import { requireAdminPage } from '../../../lib/admin';
 import { requestIdentitySettings } from '../../../lib/identity-client';
 import { SESSION_COOKIE, currentUser } from '../../../lib/session';
@@ -35,9 +35,9 @@ export default async function IdentitySettingsPage({
   const details = token ? await setupRequest<SetupDetails>('/setup', `Bearer ${token}`).catch(() => null) : null;
   const swaggerAccess = token ? await requestAdminSwaggerAccessPolicy(token).catch(() => null) : null;
   return (
-    <SettingsPage
-      header={<PageHeader title={<T value={reviewUi.siteSettings} />} meta={<T value={reviewUi.siteSettingsHint} />} />}
-      navigation={
+    <AdminWorkspace section="settings">
+      {renderSettingsNotices(params)}
+      <SettingsLayout navigation={
         <LocalizedRegion as="nav" className="section-nav" label={m.settings}>
           {details ? (
             <>
@@ -62,46 +62,45 @@ export default async function IdentitySettingsPage({
           ) : null}
           <a href="#api-documentation"><T value={swaggerMessages.title} /></a>
         </LocalizedRegion>
-      }
-      notices={renderSettingsNotices(params)}
-    >
-      {details ? (
-        <section id="general">
-          <SetupPreferences details={details} returnTo="/admin/settings" />
+      }>
+        {details ? (
+          <section id="general">
+            <SetupPreferences details={details} returnTo="/admin/settings" />
+          </section>
+        ) : null}
+
+        {details ? (
+          <section id="connection">
+            <ConnectionSettings status={details.status} />
+          </section>
+        ) : null}
+
+        <section id="email">
+          <MailSettings
+            settings={settings}
+            email={user?.email ?? ''}
+            mailDeferred={details?.preferences.mailDeferred}
+            managed={details?.settings.filter((field) => !field.editable).map((field) => field.key)}
+            returnTo="/admin/settings"
+          />
         </section>
-      ) : null}
 
-      {details ? (
-        <section id="connection">
-          <ConnectionSettings status={details.status} />
-        </section>
-      ) : null}
-
-      <section id="email">
-        <MailSettings
-          settings={settings}
-          email={user?.email ?? ''}
-          mailDeferred={details?.preferences.mailDeferred}
-          managed={details?.settings.filter((field) => !field.editable).map((field) => field.key)}
-          returnTo="/admin/settings"
-        />
-      </section>
-
-      {renderTranslationSettings(translationSettings)}
-      <Card id="api-documentation">
-        <h2><T value={swaggerMessages.title} /></h2>
-        {swaggerAccess ? (
-          <NavigatingActionForm action={saveSwaggerAccessAction}>
-            <label>
-              <input type="checkbox" name="swaggerEnabled" defaultChecked={swaggerAccess.enabled} aria-describedby="swagger-access-help" />{' '}
-              <T value={swaggerMessages.enabled} />
-            </label>
-            <p id="swagger-access-help"><T value={swaggerMessages.description} /></p>
-            <Button variant="primary"><T value={swaggerMessages.save} /></Button>
-          </NavigatingActionForm>
-        ) : <Alert tone="error"><T value={swaggerMessages.unavailable} /></Alert>}
-      </Card>
-    </SettingsPage>
+        {renderTranslationSettings(translationSettings)}
+        <Card id="api-documentation">
+          <h2><T value={swaggerMessages.title} /></h2>
+          {swaggerAccess ? (
+            <NavigatingActionForm action={saveSwaggerAccessAction}>
+              <label>
+                <input type="checkbox" id="swaggerEnabled" name="swaggerEnabled" defaultChecked={swaggerAccess.enabled} aria-describedby="swagger-access-help" />{' '}
+                <T value={swaggerMessages.enabled} />
+              </label>
+              <p id="swagger-access-help"><T value={swaggerMessages.description} /></p>
+              <Button variant="primary"><T value={swaggerMessages.save} /></Button>
+            </NavigatingActionForm>
+          ) : <Alert tone="error"><T value={swaggerMessages.unavailable} /></Alert>}
+        </Card>
+      </SettingsLayout>
+    </AdminWorkspace>
   );
 }
 

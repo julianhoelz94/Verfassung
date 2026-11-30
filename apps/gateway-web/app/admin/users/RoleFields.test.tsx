@@ -9,6 +9,7 @@ import { InviteUserForm } from './TokenForms';
 import { RoleEditor } from './RoleEditor';
 
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'admin-token' }) }) }));
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('next/navigation', () => ({ redirect: (href: string) => { throw new Error(`redirect:${href}`); } }));
 vi.mock('../../../lib/admin', () => ({ requireAdminUser: vi.fn() }));
 vi.mock('../../../lib/identity-client', async (original) => ({

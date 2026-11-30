@@ -10,7 +10,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { logoutAction } from '../login/actions';
 import {
   avatarInitial,
-  countryFromPath,
+  canVisitAdmin,
   isCurrentNavHref,
   isImportPage,
   menuSections,
@@ -22,6 +22,8 @@ import {
 import { Badge } from './ui';
 import { MenuDisclosure } from './MenuDisclosure';
 import { SiteSearchForm } from './SiteSearchForm';
+import { AdminSettingsSearch } from '../admin/AdminSettingsSearch';
+import { isAdminWorkspacePath } from '../../lib/admin-sections';
 import { ReaderIcon } from './ReaderIcon';
 
 type SiteHeaderProps = {
@@ -58,6 +60,18 @@ function setupMenuSections(user: NavUser | null): MenuSection[] {
   ];
 }
 
+function HeaderSearch({ user, pathname, setupInProgress, anonymousBrowsingAllowed, inline = false }: {
+  user: NavUser | null; pathname: string; setupInProgress: boolean; anonymousBrowsingAllowed: boolean; inline?: boolean;
+}) {
+  if (setupInProgress || pathname === '/search' || versionIdFromPath(pathname) || (!user && !anonymousBrowsingAllowed)) return null;
+  const position = inline ? 'inline' : 'phone';
+  const search = user && canVisitAdmin(user.roles) && isAdminWorkspacePath(pathname)
+    ? <AdminSettingsSearch id={`header-settings-${position}`} inline={inline} />
+    : <SiteSearchForm id={`header-search-${position}`} className={inline ? 'search-inline' : undefined}
+        submitVisible={!inline} ariaLabel={inline ? ui.searchForm.headerSearch : ui.searchForm.mobileSearch} />;
+  return inline ? search : <div className="search-row">{search}</div>;
+}
+
 export function SiteHeader({ user, identityUnavailable = false, needsReviewCount = 0, anonymousBrowsingAllowed = true, setupInProgress = false }: SiteHeaderProps) {
   const t = useTranslation();
   const pathname = usePathname();
@@ -66,9 +80,7 @@ export function SiteHeader({ user, identityUnavailable = false, needsReviewCount
   const sections = setupInProgress
     ? setupMenuSections(user)
     : menuSections(user, false, needsReviewCount, anonymousBrowsingAllowed);
-  const versionId = versionIdFromPath(pathname);
-  const country = versionId ? countryFromPath(pathname) : undefined;
-  const continuousReader = Boolean(versionId);
+  const searchProps = { user, pathname, setupInProgress, anonymousBrowsingAllowed };
   return (
     <header className="topbar">
       <div className="topbar-inner">
@@ -90,14 +102,7 @@ export function SiteHeader({ user, identityUnavailable = false, needsReviewCount
           ))}
         </nav>
         <div className="topbar-actions">
-          {!continuousReader && pathname !== '/search' && !setupInProgress && (user || anonymousBrowsingAllowed) ? <SiteSearchForm
-            id="header-search-inline"
-            className="search-inline"
-            versionId={versionId}
-            country={country}
-            submitVisible={false}
-            ariaLabel={ui.searchForm.headerSearch}
-          /> : null}
+          <HeaderSearch {...searchProps} inline />
           {user ? (
             <MenuDisclosure
               key={pathname}
@@ -124,15 +129,7 @@ export function SiteHeader({ user, identityUnavailable = false, needsReviewCount
           )}
         </div>
       </div>
-      {!continuousReader && pathname !== '/search' && !setupInProgress && (user || anonymousBrowsingAllowed) ? <div className="search-row">
-        <SiteSearchForm
-          id="header-search-phone"
-          versionId={versionId}
-          country={country}
-          submitVisible
-          ariaLabel={ui.searchForm.mobileSearch}
-        />
-      </div> : null}
+      <HeaderSearch {...searchProps} />
       {identityUnavailable ? (
         <p className="muted header-status" role="status">
           <T value={ui.components.siteheader.signInIsTemporarilyUnavailable} />{" "}</p>

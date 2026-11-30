@@ -1,10 +1,11 @@
 # Administration and setup
 
-**Requires: Admin.** Open **Admin** and choose a task.
+**Requires: Admin.** Open **Admin**. The Administration toolbar lets you switch between Overview, Users, Service tokens, Website, Legal pages and Access. Use the settings search to jump directly to a control. When a form has unsaved edits, links to another admin section open in a new tab so you can return to the draft.
 
 | I need to… | Open | Finish by… |
 | --- | --- | --- |
-| Invite someone or change roles | **Users** | Save the roles; the affected user must sign in again. |
+| Invite someone or change roles | **Users** | Save the roles so the user can sign in again. |
+| Manage automation credentials | **Service tokens** | Create, rotate or revoke a token. |
 | Configure email and registration | **Site settings** | Send a test email before enabling registration. |
 | Choose website languages | **Site settings** | Save available languages and the default. |
 | Change visitor access | **Anonymous browsing** | Save the policy and limits with fresh MFA. |
@@ -20,7 +21,7 @@
 
 The account menu groups Browse, Editorial and Admin destinations. Open a group to see its links; the current workspace group starts expanded. Account and sign-out remain directly accessible.
 
-User rows show email, status and role badges. Invitations and **Edit roles** offer labeled role checkboxes with short explanations. New invitations select **Reader** by default; choose the roles the person needs. Use **Update roles** to save an existing account's roles or **Cancel** to discard the selection. Service-token controls appear in a separate section below the user list.
+Under **Users**, find the account by email and open it to manage its roles or access. Invitations and **Edit roles** offer labeled role checkboxes with short explanations. New invitations select **Reader** by default; choose the roles the person needs. Use **Update roles** to save an existing account's roles or **Cancel** to discard the selection. Open **Service tokens** to manage credentials for automation.
 
 ## Constitution structure preview
 
@@ -71,7 +72,7 @@ An imprint published before this feature may still contain its address in the bo
 
 Under **Admin → Site settings → Content translation**, choose Disabled, Google Translate or DeepL and configure the matching shared API key. Provider changes require a key for the new provider. The shared Google path reserves characters before each provider call and stops at 500,000 characters per UTC month or any rolling 31-day period. Cached results do not consume another reservation. A user's personal Google key bypasses the shared quota. Review provider data handling before enabling translation; source content is sent only after a signed-in user opts in or enables the account-wide automatic setting.
 
-In **Anonymous browsing**, an administrator can allow or block browsing without a signed-in account. Set positive API request limits separately for each IP address and for all anonymous visitors together, using a window in minutes, hours, or days. Saving this setting requires a fresh MFA step-up. When **Allow anonymous browsing** is unchecked, the displayed limits become zero and cannot be edited; the previously saved positive limits return when browsing is allowed again. Sign-in and account creation remain available to visitors when browsing is blocked.
+In **Anonymous browsing**, an administrator can allow or block browsing without a signed-in account. Set positive API request limits separately for each IP address and for all anonymous visitors together, using a window in minutes, hours, or days. Saving this setting requires a fresh MFA step-up. Clearing **Allow anonymous browsing** sets the effective allowance to zero. Your configured limits stay visible. Select the checkbox again to continue editing them. Sign-in and account creation remain available to visitors when browsing is blocked.
 
 
 </details>

@@ -1,10 +1,11 @@
 # Administration und Einrichtung
 
-**Erforderlich: Administrator.** Öffnen Sie **Admin** und wählen Sie die Aufgabe.
+**Erforderlich: Administrator.** Öffnen Sie **Admin**. Über die Navigationsleiste wechseln Sie zwischen Übersicht, Benutzern, Dienst-Tokens, Website, rechtlichen Seiten und Zugriff. Die Einstellungssuche führt Sie direkt zum jeweiligen Eingabefeld. Bei ungespeicherten Änderungen öffnen sich Links zu einem anderen Administrationsbereich in einem neuen Tab. Ihr Entwurf bleibt im ursprünglichen Tab geöffnet.
 
 | Aufgabe | Einstieg | Abschluss |
 | --- | --- | --- |
-| Einladen oder Rollen ändern | **Nutzer** | Rollen speichern; bei Bedarf Sitzungen widerrufen. |
+| Einladen oder Rollen ändern | **Benutzer** | Rollen speichern und bei Bedarf Sitzungen widerrufen. |
+| Zugangsdaten für die Automatisierung verwalten | **Dienst-Tokens** | Token erstellen, austauschen oder widerrufen. |
 | Mail und Registrierung einrichten | **Website-Einstellungen** | Testmail senden, dann Registrierung aktivieren. |
 | Sprachen festlegen | **Website-Einstellungen** | Verfügbare Sprachen und Vorgabe speichern. |
 | Besucherzugriff ändern | **Anonymes Lesen** | Richtlinie und Limits mit frischer MFA speichern. |
@@ -20,7 +21,7 @@
 
 Das Kontomenü gruppiert die Ziele zum Entdecken, zur Redaktion und zur Administration. Öffnen Sie eine Gruppe, um ihre Links zu sehen; die Gruppe des aktuellen Arbeitsbereichs ist bereits geöffnet. Konto und Abmeldung bleiben direkt erreichbar.
 
-Die Nutzerzeilen zeigen E-Mail-Adresse, Status und Rollenkennzeichnungen. Einladungen und **Rollen bearbeiten** bieten beschriftete Kontrollkästchen mit kurzen Erläuterungen zu jeder Rolle. Bei neuen Einladungen ist **Leser** vorausgewählt; wählen Sie die benötigten Rollen aus. Speichern Sie Rollenänderungen mit **Rollen aktualisieren** oder verwerfen Sie die Auswahl mit **Abbrechen**. Die Steuerelemente für Dienst-Tokens stehen in einem eigenen Abschnitt unter der Nutzerliste.
+Unter **Benutzer** finden Sie das Konto über die E-Mail-Adresse und öffnen es, um Rollen oder Zugang zu verwalten. Einladungen und **Rollen bearbeiten** bieten beschriftete Kontrollkästchen mit kurzen Erläuterungen zu jeder Rolle. Bei neuen Einladungen ist **Leser** vorausgewählt; wählen Sie die benötigten Rollen aus. Speichern Sie Rollenänderungen mit **Rollen aktualisieren** oder verwerfen Sie die Auswahl mit **Abbrechen**. Öffnen Sie **Dienst-Tokens**, um Zugangsdaten für die Automatisierung zu verwalten.
 
 ## Vorschau der Verfassungsstruktur
 
@@ -70,7 +71,7 @@ Ein vor dieser Funktion veröffentlichtes Impressum kann die Anschrift noch im T
 
 Unter **Admin → Website-Einstellungen → Inhaltsübersetzung** wählen Sie Deaktiviert, Google Translate oder DeepL und hinterlegen den passenden gemeinsamen API-Schlüssel. Beim Anbieterwechsel ist ein Schlüssel für den neuen Anbieter erforderlich. Für Google werden die Zeichen vor jedem Aufruf reserviert; bei 500.000 Zeichen pro UTC-Monat oder innerhalb eines gleitenden Zeitraums von 31 Tagen stoppt der gemeinsame Zugang. Ergebnisse aus dem Cache benötigen keine neue Reservierung. Ein persönlicher Google-Schlüssel wird nicht auf das gemeinsame Kontingent angerechnet. Prüfen Sie die Datenverarbeitung des Anbieters vor der Aktivierung. Ausgangstexte werden erst nach ausdrücklicher Auswahl durch angemeldete Nutzer oder bei aktivierter automatischer Kontoeinstellung übermittelt.
 
-Unter **Anonymes Lesen** kann ein Administrator das Lesen ohne Anmeldung erlauben oder sperren. Legen Sie positive API-Anfragelimits getrennt für jede IP-Adresse und für alle anonymen Besucher zusammen fest, mit einem Zeitfenster in Minuten, Stunden oder Tagen. Zum Speichern ist eine erneute MFA-Prüfung erforderlich. Wenn **Anonymes Lesen erlauben** nicht markiert ist, werden die angezeigten Limits zu null und können nicht bearbeitet werden. Die zuvor gespeicherten positiven Limits erscheinen wieder, sobald anonymes Lesen erlaubt wird. Anmeldung und Kontoerstellung bleiben bei gesperrtem anonymem Lesen verfügbar.
+Unter **Anonymes Lesen** kann ein Administrator das Lesen ohne Anmeldung erlauben oder sperren. Legen Sie positive API-Anfragelimits getrennt für jede IP-Adresse und für alle anonymen Besucher zusammen fest, mit einem Zeitfenster in Minuten, Stunden oder Tagen. Zum Speichern ist eine erneute MFA-Prüfung erforderlich. Wenn Sie **Anonymes Lesen erlauben** deaktivieren, sind keine anonymen Anfragen zulässig. Ihre eingetragenen Limits bleiben sichtbar. Aktivieren Sie das Kontrollkästchen wieder, um die Limits weiter zu bearbeiten. Anmeldung und Kontoerstellung bleiben bei gesperrtem anonymem Lesen verfügbar.
 
 
 </details>

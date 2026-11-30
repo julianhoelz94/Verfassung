@@ -37,6 +37,7 @@ export const uiRoutes = [
   { entry: '/jurisdictions/[id]/versions/[versionId]', path: `/jurisdictions/01900000-0000-4000-8000-000000000001/versions/${version}` },
   { entry: '/versions/[versionId]/annotations', path: `/versions/${version}/annotations` },
   { entry: '/admin/legal/[key]', path: '/admin/legal/impressum', staff: true, snapshot: true },
+  { entry: '/admin/service-tokens', path: '/admin/service-tokens', staff: true, snapshot: true },
   { entry: '/admin/settings', path: '/admin/settings', staff: true, snapshot: true },
   { entry: '/admin/users', path: '/admin/users', staff: true, snapshot: true },
   { entry: '/countries/[code]', path: country },

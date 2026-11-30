@@ -42,8 +42,30 @@ async function tokenOrRedirect(): Promise<string> {
   return token;
 }
 
-async function requireAdminToken(): Promise<string> {
-  await requireAdminUser('/admin/users?error=forbidden');
+const usersPath = '/admin/users';
+const serviceTokensPath = '/admin/service-tokens';
+
+function adminReturn(form: FormData, path: string, result?: 'success' | 'error') {
+  const target = new URL(safeReturnTo(String(form.get('returnTo') ?? ''), path), 'http://atlas.local');
+  const params = new URLSearchParams();
+  if (target.pathname === path) {
+    for (const key of ['q', 'status', 'role', 'create', 'manage']) {
+      const value = target.searchParams.get(key);
+      if (value && !(result === 'success' && (key === 'create' || key === 'manage'))) params.set(key, value);
+    }
+  }
+  if (result === 'error') params.set('error', '1');
+  return path + (params.size ? '?' + params.toString() : '');
+}
+
+function requireFreshProof(error: unknown, form: FormData, path: string) {
+  if (error instanceof IdentityApiError && error.code === 'step_up_required') {
+    redirect(`/account/step-up?returnTo=${encodeURIComponent(adminReturn(form, path))}`);
+  }
+}
+
+async function requireAdminToken(path = usersPath): Promise<string> {
+  await requireAdminUser(path + '?error=forbidden');
   return tokenOrRedirect();
 }
 
@@ -139,8 +161,10 @@ export async function inviteUserAction(
   const roles = parseRoles(formData, 'viewer');
   try {
     const created = await requestInvite(token, String(formData.get('email') ?? ''), roles);
+    revalidatePath(usersPath);
     return { token: created.inviteToken };
-  } catch {
+  } catch (error) {
+    requireFreshProof(error, formData, usersPath);
     return { error: true };
   }
 }
@@ -149,20 +173,24 @@ export async function disableUserAction(formData: FormData): Promise<void> {
   const token = await requireAdminToken();
   try {
     await requestDisableUser(token, String(formData.get('userId') ?? ''));
-  } catch {
-    redirect('/admin/users?error=1');
+  } catch (error) {
+    requireFreshProof(error, formData, usersPath);
+    redirect(adminReturn(formData, usersPath, 'error'));
   }
-  redirect('/admin/users');
+  revalidatePath(usersPath);
+  redirect(adminReturn(formData, usersPath, 'success'));
 }
 
 export async function enableUserAction(formData: FormData): Promise<void> {
   const token = await requireAdminToken();
   try {
     await requestEnableUser(token, String(formData.get('userId') ?? ''));
-  } catch {
-    redirect('/admin/users?error=1');
+  } catch (error) {
+    requireFreshProof(error, formData, usersPath);
+    redirect(adminReturn(formData, usersPath, 'error'));
   }
-  redirect('/admin/users');
+  revalidatePath(usersPath);
+  redirect(adminReturn(formData, usersPath, 'success'));
 }
 
 export async function issueResetAction(
@@ -173,7 +201,8 @@ export async function issueResetAction(
   try {
     const issued = await requestIssueReset(token, String(formData.get('userId') ?? ''));
     return { token: issued.resetToken };
-  } catch {
+  } catch (error) {
+    requireFreshProof(error, formData, usersPath);
     return { error: true };
   }
 }
@@ -260,19 +289,18 @@ export async function updateRolesAction(formData: FormData): Promise<void> {
   try {
     await requestUpdateRoles(token, userId, roles);
   } catch (error) {
-    if (error instanceof IdentityApiError && error.code === 'step_up_required') {
-      redirect(`/account/step-up?returnTo=${encodeURIComponent('/admin/users')}`);
-    }
-    redirect('/admin/users?error=1');
+    requireFreshProof(error, formData, usersPath);
+    redirect(adminReturn(formData, usersPath, 'error'));
   }
-  redirect('/admin/users');
+  revalidatePath(usersPath);
+  redirect(adminReturn(formData, usersPath, 'success'));
 }
 
 export async function createServiceTokenAction(
   _prev: TokenRevealState,
   formData: FormData,
 ): Promise<TokenRevealState> {
-  const token = await requireAdminToken();
+  const token = await requireAdminToken(serviceTokensPath);
   const name = String(formData.get('name') ?? '').trim();
   const scopes = String(formData.get('scopes') ?? '')
     .split(',')
@@ -280,11 +308,10 @@ export async function createServiceTokenAction(
     .filter(Boolean);
   try {
     const created = await requestCreateServiceToken(token, name, scopes);
+    revalidatePath(serviceTokensPath);
     return { token: created.token };
   } catch (error) {
-    if (error instanceof IdentityApiError && error.code === 'step_up_required') {
-      redirect(`/account/step-up?returnTo=${encodeURIComponent('/admin/users')}`);
-    }
+    requireFreshProof(error, formData, serviceTokensPath);
     return { error: true };
   }
 }
@@ -293,29 +320,27 @@ export async function rotateServiceTokenAction(
   _prev: TokenRevealState,
   formData: FormData,
 ): Promise<TokenRevealState> {
-  const token = await requireAdminToken();
+  const token = await requireAdminToken(serviceTokensPath);
   try {
     const rotated = await requestRotateServiceToken(token, String(formData.get('tokenId') ?? ''));
+    revalidatePath(serviceTokensPath);
     return { token: rotated.token };
   } catch (error) {
-    if (error instanceof IdentityApiError && error.code === 'step_up_required') {
-      redirect(`/account/step-up?returnTo=${encodeURIComponent('/admin/users')}`);
-    }
+    requireFreshProof(error, formData, serviceTokensPath);
     return { error: true };
   }
 }
 
 export async function revokeServiceTokenAction(formData: FormData): Promise<void> {
-  const token = await requireAdminToken();
+  const token = await requireAdminToken(serviceTokensPath);
   try {
     await requestRevokeServiceToken(token, String(formData.get('tokenId') ?? ''));
   } catch (error) {
-    if (error instanceof IdentityApiError && error.code === 'step_up_required') {
-      redirect(`/account/step-up?returnTo=${encodeURIComponent('/admin/users')}`);
-    }
-    redirect('/admin/users?error=1');
+    requireFreshProof(error, formData, serviceTokensPath);
+    redirect(adminReturn(formData, serviceTokensPath, 'error'));
   }
-  redirect('/admin/users');
+  revalidatePath(serviceTokensPath);
+  redirect(adminReturn(formData, serviceTokensPath, 'success'));
 }
 
 export async function createMcpKeyAction(_prev: TokenRevealState, formData: FormData): Promise<TokenRevealState> {

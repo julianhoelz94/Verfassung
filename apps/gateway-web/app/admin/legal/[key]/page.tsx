@@ -2,8 +2,8 @@ import { NavigatingActionForm } from '../../../components/NavigatingActionForm';
 import { T } from '../../../components/TranslationProvider';
 import { ui } from '../../../../lib/messages';
 import { AdminForbidden } from '../../../components/AdminForbidden';
-import { WorkspacePage } from '../../../components/layout/templates';
-import { Alert, Button, Card, PageHeader } from '../../../components/ui';
+import { AdminWorkspace } from '../../AdminWorkspace';
+import { Alert, Button, Card } from '../../../components/ui';
 import { requireAdminPage } from '../../../../lib/admin';
 import { requireSessionBearer } from '../../../../lib/session';
 import { adminImprintDetails, adminLegalPage, adminLegalPageRevisions, type LegalPageKey } from '../../../../lib/legal-pages';
@@ -37,7 +37,7 @@ export default async function AdminLegalPage({
   const locale = await currentLocale();
   const title = message(locale, key.startsWith('impressum') ? ui.legal.imprint : ui.legal.privacyNotice);
   return (
-    <WorkspacePage width="reading" header={<PageHeader title={<T value={key.startsWith('impressum') ? ui.legal.editImprint : ui.legal.editPrivacyNotice} />} meta={<T value={ui.attrs.adminLegalKeyPagePageHeaderMeta} />} />}>
+    <AdminWorkspace section="legal">
       <p><Link href="/setup"><T value={{ en: 'Return to setup', de: 'Zurück zur Einrichtung' }} /></Link></p>
 
       {renderLegalNavigation(key, title)}
@@ -46,6 +46,7 @@ export default async function AdminLegalPage({
       {paramsMessage.published ? <Alert tone="info"><T value={ui.admin.legal.key.page.publishedRevisionUpdated} /></Alert> : null}
       {key.startsWith('impressum') && state?.published && !state.published.separateContact ? <Alert tone="info"><T value={ui.remainingStatus.legacyImprint} /></Alert> : null}
       <Card>
+        <h3 className="card-title"><T value={key.startsWith('impressum') ? ui.legal.editImprint : ui.legal.editPrivacyNotice} /></h3>
         <NavigatingActionForm action={saveLegalDraftAction}>
           <input type="hidden" name="key" value={key} />
           <input type="hidden" name="expectedRevision" value={state?.draft?.revision ?? 0} />
@@ -55,7 +56,7 @@ export default async function AdminLegalPage({
             <input type="hidden" name="expectedContactRevision" value={imprintDetails.draft?.revision ?? 0} />
             {(['name', 'streetAddress', 'postalCode', 'city', 'country', 'email'] as const).map((field) => <label className="imprint-contact-field" key={field}>
               <T value={ui.legal[field]} />
-              <input name={field} type={field === 'email' ? 'email' : 'text'} readOnly={imprintDetails.managedFields?.includes(field)} required maxLength={255} defaultValue={imprintDetails.draft?.[field] ?? ''} />
+              <input id={field === 'name' ? 'operator-name' : undefined} name={field} type={field === 'email' ? 'email' : 'text'} readOnly={imprintDetails.managedFields?.includes(field)} required maxLength={255} defaultValue={imprintDetails.draft?.[field] ?? ''} />
             </label>)}
           </Stack> : null}
           <label htmlFor="legal-content">{title} <T value={ui.admin.legal.key.page.text} /></label>
@@ -87,7 +88,7 @@ export default async function AdminLegalPage({
           </ul>
         </Card>
       ) : null}
-    </WorkspacePage>
+    </AdminWorkspace>
   );
 }
 

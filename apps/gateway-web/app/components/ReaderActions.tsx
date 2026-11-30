@@ -43,7 +43,7 @@ export function ReaderActions({index,children}:{index:ReaderActionIndex;children
   useEffect(()=>{if(!feedback)return;const timer=setTimeout(()=>setFeedback(''),3500);return()=>clearTimeout(timer);},[feedback]);
   useEffect(()=>{if(!fallback)return;field.current?.focus({preventScroll:true});field.current?.select();},[fallback]);
   async function perform(passage:Passage,type:'link'|'text'){
-    const value=type==='link'?new URL(passage.href,window.location.href).href:passage.text;
+    const value=type==='link'?new URL(passage.href,window.location.href).href:passage.copyText();
     const origin=opened?.origin??null;close(true);
     try{if(!navigator.clipboard?.writeText)throw new Error('clipboard_unavailable');await navigator.clipboard.writeText(value);setFeedback(t(type==='link'?copy.copiedLink:copy.copiedText));}
     catch{setFallback({value,title:t(type==='link'?copy.link:copy.text),origin});}

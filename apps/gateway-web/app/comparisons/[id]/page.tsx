@@ -40,7 +40,7 @@ export default async function CuratedComparisonPage({ params, searchParams }: { 
     return { index, column, snapshot, version, outline };
   }));
   const href = (next: number) => `/comparisons/${id}?${new URLSearchParams({ topic: String(next), columns: selected.join(',') })}`;
-  return <CollectionPage width="content" header={<PageHeader title={definition.title} breadcrumbs={[{ href: '/comparisons', label: <T value={migrationUi.curatedComparisons} /> }, { label: definition.title }]} />}>
+  return <CollectionPage header={<PageHeader title={definition.title} breadcrumbs={[{ href: '/comparisons', label: <T value={migrationUi.curatedComparisons} /> }, { label: definition.title }]} />}>
     <p>{definition.attribution} · <a href={definition.sourceUrl}><T value={migrationUi.source} /></a> · <a href={`/documents/${definition.sourceDocumentId}?revision=${definition.sourceDocumentRevision}`}><T value={migrationUi.downloadSource} /></a></p>
     {comparison.needsReview ? <p role="status"><T value={migrationUi.staleComparison} /></p> : null}
     {comparison.state !== 'published' ? <p role="status"><T value={migrationUi.privateComparison} /></p> : null}

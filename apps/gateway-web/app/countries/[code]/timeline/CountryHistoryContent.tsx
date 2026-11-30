@@ -35,7 +35,7 @@ export const renderCountryHistory = cache(async (code: string, on?: string, even
   let country: CountryDetail | null;
   try { country = await getCountry(code); }
   catch {
-    return <CollectionPage width="content" className="country-history"><ServiceUnavailable service={ui.services.catalog} retryHref={`/countries/${code}/timeline`} /></CollectionPage>;
+    return <CollectionPage className="country-history"><ServiceUnavailable service={ui.services.catalog} retryHref={`/countries/${code}/timeline`} /></CollectionPage>;
   }
   if (!country) notFound();
   country = { ...country, constitutions: country.constitutions.filter(constitution => publicVersions(constitution.versions).length > 0) };
@@ -131,7 +131,7 @@ export const renderCountryHistory = cache(async (code: string, on?: string, even
   const items = allItems.filter(item => eventFilter === 'all' || item.kind === eventFilter);
 
   return (
-    <CollectionPage width="content" className="country-history" header={<PageHeader
+    <CollectionPage className="country-history" header={<PageHeader
         breadcrumbs={[
           { href: '/', label: <T value={ui.nav.countries} /> },
           { href: `/countries/${country.isoCode}`, label: country.name },

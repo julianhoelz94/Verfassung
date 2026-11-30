@@ -34,7 +34,7 @@ import { migrationUi } from '../lib/migration-messages';
 export default async function Page() {
   const policy = await requestAnonymousBrowsingPolicy().catch(() => null);
   if (!policy?.allowed && !(await currentUser())) {
-    return <CollectionPage width="content">
+    return <CollectionPage>
       <section className="hero">
         <h1 className={["page-title", headerStyles.title].join(' ')}><T value={ui.page.constitutionAtlas} /></h1>
         <p className="lede"><T value={policy ? ui.homeDynamic.signInToBrowse : ui.homeDynamic.browsingUnavailable} /></p>
@@ -55,7 +55,7 @@ export default async function Page() {
 
   if (error) {
     return (
-      <CollectionPage width="content">
+      <CollectionPage>
         <ServiceUnavailable service={ui.services.catalog} retryHref="/" />
       </CollectionPage>
     );
@@ -64,7 +64,7 @@ export default async function Page() {
   const { versionCount, articleCount, amendmentCount, articlesByCountry, recentTop } = await loadHomepageStatistics(details);
 
   return (
-    <CollectionPage width="content">
+    <CollectionPage>
       <section className="hero">
         <p className={["eyebrow", headerStyles.eyebrow].join(' ')}><T value={ui.page.versionedConstitutions} /></p>
         <h1 className={["page-title", headerStyles.title].join(' ')}><T value={ui.page.readAConstitutionAsItStoodOn} /></h1>

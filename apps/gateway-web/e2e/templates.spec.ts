@@ -4,6 +4,40 @@ import type { APIRequestContext, Locator, Page } from '@playwright/test';
 
 const mock = `http://127.0.0.1:${process.env.E2E_MOCK_PORT ?? 4010}`;
 
+test('page content shares the site gutters from phone to ultrawide', async ({ page, request }) => {
+  await request.post(`${mock}/__reset`);
+  await request.post(`${mock}/__sprint59_content`);
+
+  async function expectContentEdges(path: string, selector: string) {
+    await page.goto(path);
+    const content = page.locator(selector);
+    await expect(content).toBeVisible();
+    for (const width of [390, 640, 1440, 2560]) {
+      await page.setViewportSize({ width, height: 900 });
+      const edges = await content.evaluate(element => {
+        const { left, right } = element.getBoundingClientRect();
+        const footer = document.querySelector('.footer-inner')!.getBoundingClientRect();
+        const { clientWidth, scrollWidth } = document.documentElement;
+        return { left, right, footerLeft: footer.left, footerRight: footer.right, clientWidth, scrollWidth };
+      });
+      const gutter = Math.min(32, Math.max(16, width * 0.04));
+      expect(edges.left, path).toBeCloseTo(gutter, 0);
+      expect(edges.right, path).toBeCloseTo(edges.clientWidth - gutter, 0);
+      expect(edges.footerLeft, path).toBeCloseTo(edges.left, 0);
+      expect(edges.footerRight, path).toBeCloseTo(edges.right, 0);
+      expect(edges.scrollWidth, path).toBeLessThanOrEqual(edges.clientWidth);
+    }
+  }
+
+  await expectContentEdges('/login', '.page-header');
+  await expectContentEdges('/about', '#sources');
+  await expectContentEdges('/search?q=dignity', '#search-results');
+  await signInAdmin(page);
+  await expectContentEdges('/admin/settings', 'main header:has(h2)');
+  await expectContentEdges('/import?mode=new', '[data-creation="true"]');
+  await expectContentEdges('/editor/wiki/country/01900000-0000-4000-8000-000000000001?code=DE', '.workspace-layout');
+});
+
 async function expectTypography(element: Locator, properties: Record<string, string>) {
   await expect(element).toBeVisible();
   const result = await element.evaluate((node, properties) => {

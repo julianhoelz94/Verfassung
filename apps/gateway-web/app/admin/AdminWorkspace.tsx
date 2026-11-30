@@ -104,7 +104,7 @@ export function AdminWorkspace({ section, action, userCount, children }: {
         {section !== 'overview' && <p>{t(current.description)}</p>}
       </header>
       {section === 'legal' || section === 'access'
-        ? <Stack gap="card" className={styles.reading}>{children}</Stack>
+        ? <Stack gap="card">{children}</Stack>
         : children}
     </WorkCollectionFrame>
   );

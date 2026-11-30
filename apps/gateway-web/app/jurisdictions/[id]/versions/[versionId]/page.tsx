@@ -23,7 +23,7 @@ import { currentUser } from '../../../../../lib/session';
 export default async function JurisdictionVersionPage({ params }: { params: Promise<{ id: string; versionId: string }> }) {
   const { id, versionId } = await params, href = `/jurisdictions/${id}/versions/${versionId}`, locale = await currentLocale();
   const data = await Promise.all([getJurisdiction(id), getVersion(versionId), listAllUnits(versionId, true), getReaderOutline(versionId)]).catch(() => null);
-  if (!data) return <ReaderPage width="content"><ServiceUnavailable service={ui.services.content} retryHref={href} /></ReaderPage>;
+  if (!data) return <ReaderPage><ServiceUnavailable service={ui.services.content} retryHref={href} /></ReaderPage>;
   const [detail, snapshot, articles, outline] = data;
   if (!detail || !snapshot || snapshot.jurisdictionId !== id) notFound();
   const context = publicSnapshotContext(detail, snapshot);

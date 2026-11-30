@@ -59,7 +59,7 @@ export default async function SnapshotHistoryPage(props: HistoryPageProps) {
   }
   if (!canVisitEditor(user.roles)) {
     return (
-      <CollectionPage width="content" header={<PageHeader title={<T value={ui.attrs.editorHistoryPagePageHeaderTitleSnapshot} />} meta={<SignedInSummary email={user.email} noEditorialRole />} />}>
+      <CollectionPage header={<PageHeader title={<T value={ui.attrs.editorHistoryPagePageHeaderTitleSnapshot} />} meta={<SignedInSummary email={user.email} noEditorialRole />} />}>
 
       </CollectionPage>
     );
@@ -103,7 +103,7 @@ export default async function SnapshotHistoryPage(props: HistoryPageProps) {
   const countryCode = selectedConstitution ? isoByConstitutionId[selectedConstitution.id] : undefined;
 
   return (
-    <CollectionPage width="content" header={<PageHeader
+    <CollectionPage header={<PageHeader
         title={<T value={ui.attrs.editorHistoryPagePageHeaderTitleSnapshot} />}
         eyebrow={<T value={ui.attrs.editorHistoryPagePageHeaderEyebrowEditorial} />}
         meta={<SignedInSummary email={user.email} roles={user.roles} />}

@@ -19,7 +19,7 @@ export default async function OAuthAuthorizePage({ searchParams }: { searchParam
   const returnPath = `/oauth/authorize?${query}`;
   const user = await currentUser();
   if (!user) {
-    return <FocusedPage width="reading" header={<PageHeader title={<T value={ui.attrs.oauthAuthorizePagePageHeaderTitleConnect} />} meta={<T value={ui.attrs.oauthAuthorizePagePageHeaderMetaSign} />} />}><Card><a href={`/login?next=${encodeURIComponent(returnPath)}`}><T value={ui.oauth.authorize.page.signInToContinue} /></a></Card></FocusedPage>;
+    return <FocusedPage header={<PageHeader title={<T value={ui.attrs.oauthAuthorizePagePageHeaderTitleConnect} />} meta={<T value={ui.attrs.oauthAuthorizePagePageHeaderMetaSign} />} />}><Card><a href={`/login?next=${encodeURIComponent(returnPath)}`}><T value={ui.oauth.authorize.page.signInToContinue} /></a></Card></FocusedPage>;
   }
 
   let clientName: string | null = null;
@@ -29,13 +29,13 @@ export default async function OAuthAuthorizePage({ searchParams }: { searchParam
     if (response.ok) clientName = ((await response.json()) as { client_name: string }).client_name;
   } catch { /* Show a safe error without redirecting to an unverified client. */ }
   if (!clientName || values.response_type !== 'code' || values.code_challenge_method !== 'S256') {
-    return <FocusedPage width="reading" header={<PageHeader title={<T value={ui.attrs.oauthAuthorizePagePageHeaderTitleConnection} />} />}><Alert tone="error"><T value={ui.oauth.authorize.page.thisClientOrRedirectAddressIsInvalid} /></Alert></FocusedPage>;
+    return <FocusedPage header={<PageHeader title={<T value={ui.attrs.oauthAuthorizePagePageHeaderTitleConnection} />} />}><Alert tone="error"><T value={ui.oauth.authorize.page.thisClientOrRedirectAddressIsInvalid} /></Alert></FocusedPage>;
   }
   const wantsImport = values.scope.split(' ').includes('ingestion:import');
   const canImport = user.roles.some(role => role === 'editor' || role === 'admin');
   const needsStepUp = wantsImport && canImport && !user.stepUpFresh;
   return (
-    <FocusedPage width="reading" header={<PageHeader title={<T value={ui.attrs.oauthAuthorizePagePageHeaderTitleConnect} />} meta={<T value={ui.attrs.oauthAuthorizePagePageHeaderMetaReview} />} />}>
+    <FocusedPage header={<PageHeader title={<T value={ui.attrs.oauthAuthorizePagePageHeaderTitleConnect} />} meta={<T value={ui.attrs.oauthAuthorizePagePageHeaderMetaReview} />} />}>
 
       {incoming.error ? <Alert tone="error"><T value={ui.oauth.authorize.page.theConnectionCouldNotBeAuthorizedCheck} /></Alert> : null}
       <Card>

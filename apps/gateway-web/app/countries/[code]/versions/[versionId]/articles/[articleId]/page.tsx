@@ -36,7 +36,7 @@ export default async function ArticlePage(props: ArticlePageProps) {
   const { error } = await props.searchParams;
   let article;
   try { article = await getUnit(versionId, articleId); }
-  catch { return <ReaderPage width="content"><ServiceUnavailable service={ui.services.content} retryHref={`/countries/${code}/versions/${versionId}/articles/${articleId}`} /></ReaderPage>; }
+  catch { return <ReaderPage><ServiceUnavailable service={ui.services.content} retryHref={`/countries/${code}/versions/${versionId}/articles/${articleId}`} /></ReaderPage>; }
   if (!article || article.versionId !== versionId) notFound();
   return CountryConstitutionReader({ code, versionId, error,
     initialPassage: { id: article.id, legacyId: `article-${article.articleNumber}` } });

@@ -18,7 +18,7 @@ export default async function AboutPage() {
   const swaggerEnabled = (await requestSwaggerAccessPolicy().catch(() => null))?.enabled === true;
 
   return (
-    <ReaderPage width="reading" header={<PageHeader
+    <ReaderPage header={<PageHeader
         title={<T value={ui.attrs.aboutPagePageHeaderTitleAbout} />}
         meta={<T value={ui.attrs.aboutPagePageHeaderMetaHowConstitution} />}
       />}>

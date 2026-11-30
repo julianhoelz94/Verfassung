@@ -12,7 +12,7 @@ type InvitePageProps = {
 export default async function InvitePage(props: InvitePageProps) {
   const searchParams = await props.searchParams;
   return (
-    <FocusedPage width="reading" header={<PageHeader
+    <FocusedPage header={<PageHeader
         title={<T value={ui.attrs.invitePagePageHeaderTitleAcceptInvite} />}
         meta={<T value={ui.attrs.invitePagePageHeaderMetaSetA} />}
       />}>

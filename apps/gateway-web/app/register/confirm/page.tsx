@@ -7,7 +7,7 @@ import { Stack } from '../../components/layout/Layout';
 
 export default async function ConfirmRegistrationPage({ searchParams }: { searchParams: Promise<{ token?: string; error?: string }> }) {
   const params = await searchParams;
-  return <FocusedPage width="reading" header={<PageHeader title={<T value={ui.attrs.registerConfirmPagePageHeaderTitleConfirm} />} meta={<T value={ui.attrs.registerConfirmPagePageHeaderMetaChoose} />} />}>
+  return <FocusedPage header={<PageHeader title={<T value={ui.attrs.registerConfirmPagePageHeaderTitleConfirm} />} meta={<T value={ui.attrs.registerConfirmPagePageHeaderMetaChoose} />} />}>
 
     {params.error ? <Alert tone="error"><T value={ui.register.confirm.page.theLinkHasExpiredOrThePassword} /></Alert> : null}
     <Card><Stack as="form" action={confirmRegistrationAction}>

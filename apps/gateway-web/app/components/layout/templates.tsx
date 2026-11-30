@@ -1,5 +1,5 @@
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
-import { PageMain, type PageWidth } from '../PageMain';
+import { PageMain } from '../PageMain';
 import { Stack, type LayoutGap } from './Layout';
 import styles from './templates.module.css';
 
@@ -7,7 +7,6 @@ type PageProps = {
   header?: ReactNode;
   notices?: ReactNode;
   children?: ReactNode;
-  width?: PageWidth;
   className?: string;
   gap?: LayoutGap;
 };
@@ -16,13 +15,12 @@ function PageFrame({
   header,
   notices,
   children,
-  width = 'content',
   className,
   gap = 'section',
   template,
 }: PageProps & { template: string }) {
   return (
-    <PageMain width={width} className={className} data-template={template}>
+    <PageMain className={className} data-template={template}>
       <Stack gap={gap}>
         {header}
         {notices ? (
@@ -37,7 +35,7 @@ function PageFrame({
 }
 
 export function FocusedPage(props: PageProps) {
-  return <PageFrame width="reading" {...props} template="focused" />;
+  return <PageFrame {...props} template="focused" />;
 }
 
 export function CollectionPage(props: PageProps) {
@@ -45,7 +43,7 @@ export function CollectionPage(props: PageProps) {
 }
 
 export function ReaderPage(props: PageProps) {
-  return <PageFrame width="reading" {...props} template="reader" />;
+  return <PageFrame {...props} template="reader" />;
 }
 
 export function WorkspacePage(props: PageProps) {

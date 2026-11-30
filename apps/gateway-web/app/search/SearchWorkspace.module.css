@@ -14,7 +14,7 @@
 .filters { margin:0; padding:0 var(--gutter); background:var(--color-surface); }
 .filters>summary { padding:12px 0; cursor:pointer; font-size:var(--text-xs); }
 .page[data-search-enhanced='true'] .filters>summary { display:none; }
-.filterBody { max-width:1136px; margin-inline:auto; padding-block:var(--space-4); max-height:50dvh; overflow:auto; }
+.filterBody { padding-block:var(--space-4); max-height:50dvh; overflow:auto; }
 .filterBody :global(.search-filter-fields) { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:start; gap:var(--space-4); }
 .filterBody input,.filterBody select { font-size:var(--text-xs); width:100%; min-width:0; }
 .filterBody :global(.search-filter-fields)>p { grid-column:1/-1; margin:0; }

@@ -96,8 +96,8 @@ function AppliedFilters({ model }: { model: SearchModel }) {
     {filters.length ? <nav className={['applied-filters', styles.chips].join(' ')} aria-label={t(usability.appliedFilters)}>
       {filters.map(filter => <a key={filter.key} className="chip" href={searchUrl({ q: model.data.query, ...model.criteria, [filter.key]: '' })}
         aria-label={t(usability.removeFilter) + ': ' + filter.label}
-        onClick={event => { event.preventDefault(); model.navigate({ ...model.criteria, [filter.key]: '' }, model.data.query, false); }}>{filter.label}<span aria-hidden="true"> ×</span></a>)}
-      <a href={searchUrl({ q: model.data.query })} onClick={event => { event.preventDefault(); model.navigate(emptySearchCriteria, model.data.query, false); }}>{t(usability.clearFilters)}</a>
+        onClick={event => { event.preventDefault(); model.navigate({ ...model.criteria, [filter.key]: '' }, { replace: false }); }}>{filter.label}<span aria-hidden="true"> ×</span></a>)}
+      <a href={searchUrl({ q: model.data.query })} onClick={event => { event.preventDefault(); model.navigate(emptySearchCriteria, { replace: false }); }}>{t(usability.clearFilters)}</a>
     </nav> : null}
   </div>;
 }
@@ -131,18 +131,24 @@ function SearchResult({ hit, model }: { hit: SearchHit; model: SearchModel }) {
   </li>;
 }
 
+function emptySearchMessage(unavailable: boolean, beyondPage: boolean, query: string) {
+  if (unavailable) return [ui.errors.searchUnavailable, copy.outageHint];
+  if (beyondPage) return [copy.noPage, copy.noPageHint];
+  if (query) return [copy.noResults, copy.noResultsHint];
+  return [copy.start, copy.startHint];
+}
+
 function SearchEmpty({ model }: { model: SearchModel }) {
   const t = useTranslation(), { query, unavailable } = model.data;
-  const title = unavailable ? ui.errors.searchUnavailable : query ? copy.noResults : copy.start;
-  const hint = unavailable ? copy.outageHint : query ? copy.noResultsHint : copy.startHint;
-  const beyondPage = !unavailable && query && model.data.offset > 0 && model.data.total > 0;
+  const beyondPage = !unavailable && Boolean(query) && model.data.offset > 0 && model.data.total > 0;
+  const [title, hint] = emptySearchMessage(unavailable, beyondPage, query);
   return <div className={styles.empty} role={unavailable ? 'alert' : undefined}>
-    <Search size={27} aria-hidden="true" /><h2>{t(beyondPage ? copy.noPage : title)}</h2><p>{t(beyondPage ? copy.noPageHint : hint)}</p>
+    <Search size={27} aria-hidden="true" /><h2>{t(title)}</h2><p>{t(hint)}</p>
     <div className={styles.emptyActions}>
       {beyondPage ? <a className="btn" href={searchUrl({ q: query, ...model.data.criteria })}>{t(copy.firstPage)}</a> : null}
       {unavailable ? <><a className="btn" href={model.href}>{t(copy.retry)}</a><Link href="/">{t(ui.search.page.countries)}</Link></> : query ? <>
         <button type="button" className="btn" onClick={() => { model.search.current?.focus(); model.search.current?.select(); }}>{t(copy.changeWords)}</button>
-        {Object.values(model.criteria).some(Boolean) ? <a href={searchUrl({ q: query })} onClick={event => { event.preventDefault(); model.navigate(emptySearchCriteria, query, false); }}>{t(copy.clearAll)}</a> : null}
+        {Object.values(model.criteria).some(Boolean) ? <a href={searchUrl({ q: query })} onClick={event => { event.preventDefault(); model.navigate(emptySearchCriteria, { replace: false }); }}>{t(copy.clearAll)}</a> : null}
       </> : <>{[copy.example, copy.exampleOther].map(example => <a key={example.en} className={styles.example} href={searchUrl({ q: t(example), ...model.criteria })} onClick={event => { event.preventDefault(); model.setDraft(t(example)); model.submit(t(example)); }}>{t(copy.try)} “{t(example)}”<ArrowRight size={14} aria-hidden="true" /></a>)}</>}
     </div>
   </div>;

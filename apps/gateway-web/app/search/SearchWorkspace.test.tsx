@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { fireEvent, getByRole, getByLabelText, queryByRole } from '@testing-library/dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -85,6 +85,19 @@ it('does not let an earlier filter response clear a newer selection', async () =
   expect((getByLabelText(host, 'Version') as HTMLSelectElement).value).toBe('original');
   await act(async () => fireEvent.change(getByLabelText(host, 'Effective date'), { target: { value: '1949-05-23' } }));
   expect(nav.replace).toHaveBeenLastCalledWith('/search?q=Authored&country=XA&versionId=original&effectiveDate=1949-05-23', { scroll: false });
+});
+
+it('filters the last submitted query while its results are loading and preserves unsent edits', async () => {
+  await render();
+  const input = getByRole(host, 'searchbox', { name: 'Search words or a passage' }) as HTMLInputElement;
+  await act(async () => fireEvent.change(input, { target: { value: 'new words' } }));
+  await click(getByRole(host, 'button', { name: 'Search', exact: true }));
+  await act(async () => fireEvent.change(input, { target: { value: 'unsent words' } }));
+  await click(getByRole(host, 'button', { name: 'Filters', exact: true }));
+  await act(async () => fireEvent.change(getByLabelText(host, 'Country'), { target: { value: 'XA' } }));
+  expect(nav.replace).toHaveBeenLastCalledWith('/search?q=new+words&country=XA', { scroll: false });
+  await render({ query: 'new words', criteria: { ...emptySearchCriteria, country: 'XA' } });
+  expect(input.value).toBe('unsent words');
 });
 
 it('opens the real authored renderer with emphasis, exact snapshot and language; Escape restores focus and reopening uses the cache', async () => {
@@ -190,4 +203,13 @@ it('offers a localized Search return in the real reader and rejects an external 
   expect(getByRole(host, 'link', { name: 'Zurück zu den Suchergebnissen' }).getAttribute('href')).toBe('/search?q=rights&offset=20');
   nav.params = new URLSearchParams({ fromSearch: 'https://evil.test/' });
   await act(async () => root.render(<SearchReturnLink />)); expect(host.textContent).toBe('');
+});
+
+it('restores the saved reader return when mount effects are replayed', async () => {
+  rememberSearch(data.requestHref, { scroll: 250, focusId: 'search-q', filtersOpen: true, draft: 'saved draft', preview: searchHitKey(first) });
+  await act(async () => root.render(<StrictMode><TranslationProvider locale="en"><SearchWorkspace data={data} /></TranslationProvider></StrictMode>));
+  await settle();
+  expect((host.querySelector('#search-q') as HTMLInputElement).value).toBe('saved draft');
+  expect(queryByRole(host, 'dialog')).not.toBeNull();
+  expect(document.activeElement?.id).toBe('search-q');
 });

@@ -55,9 +55,10 @@ for (const locale of ['en', 'de']) for (const width of [320, 820, 1440]) {
       await origin.click(); await page.keyboard.press('Escape'); await expect(origin).toBeFocused();
       await expect(page.locator('#search-preview')).toBeHidden();
       await origin.click();
-      await page.getByRole('link', { name: english ? 'Results' : 'Ergebnisse', exact: true }).click();
+      await expect(page.getByRole('link', { name: english ? 'Results' : 'Ergebnisse', exact: true })).toHaveCount(0);
+      await page.getByRole('button', { name: english ? 'Hide preview' : 'Vorschau ausblenden' }).click();
       await expect(page.locator('#search-preview')).toBeHidden();
-      await expect(page.locator('#search-results')).toBeFocused();
+      await expect(origin).toBeFocused();
     } finally { await context.close(); }
   });
 }

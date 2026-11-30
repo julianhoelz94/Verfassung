@@ -289,9 +289,10 @@ test('guided creation sends an expired administrator session to login', async ({
   await expect(page).toHaveURL(/\/login$/);
 });
 
-test('administrator can carry an editorial correction through every role action', async ({ page }) => {
+test('administrator can carry an editorial correction through every role action', async ({ page }, info) => {
   await signInAdmin(page);
   await startEditorSession(page, VERSION_2022, 'editorial_correction');
+  await expect(page.getByRole('button', { name: 'Choose existing document' })).toBeVisible();
   await page.getByLabel('Article text').fill('Administrator correction.');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await sessionDetails(page);
@@ -302,6 +303,23 @@ test('administrator can carry an editorial correction through every role action'
   await sessionDetails(page);
   await page.getByRole('button', { name: 'Publish transcription' }).click();
   await expect(page.getByText(/Published as version/)).toBeVisible();
+  await page.setViewportSize({ width: 1025, height: 902 });
+  await page.request.put(`${mockOrigin}/api/identity/me/language`, {
+    headers: { Authorization: 'Bearer e2e-session-token' }, data: { languagePreference: 'de' },
+  });
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Veröffentlichte Fassung öffnen' })).toHaveCount(1);
+  await expect(page.getByText('Ausgangsversion: 2022')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Vorhandenes Dokument auswählen' })).toHaveCount(0);
+  await expect(page.locator('.alert-success, .status-steps')).toHaveCount(0);
+  const brand = await page.locator('.brand-name').boundingBox();
+  const firstLink = await page.locator('.nav-primary a').first().boundingBox();
+  expect(brand!.x + brand!.width).toBeLessThanOrEqual(firstLink!.x);
+  const nav = page.locator('[data-work-collection-menu]').getByRole('button', { name: /Artikelnavigation/ });
+  await nav.click();
+  await expect(nav).toHaveAttribute('aria-expanded', 'true');
+  await nav.click();
+  await page.screenshot({ path: info.outputPath('published-editor-de-1025.png') });
 });
 
 test('outline mixed-content preview follows permissions on desktop and mobile', async ({ page }, testInfo) => {

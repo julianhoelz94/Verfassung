@@ -23,7 +23,7 @@ vi.mock('next/navigation', () => ({ redirect: (url: string) => { throw new Error
 // Async child boundaries are separately verified; React 18 static rendering cannot await them.
 vi.mock('./EditorLanding', () => ({ EditorLanding: ({ email }: { email: string }) => <p>Session list for {email}</p> }));
 vi.mock('./ImportReview', () => ({ ImportReview: ({ jobId }: { jobId: string }) => <p>Import review {jobId}</p> }));
-vi.mock('./documents/DocumentLinks', () => ({ DocumentLinks: () => null }));
+vi.mock('./documents/DocumentLinks', () => ({ DocumentLinks: ({ canEdit }: { canEdit: boolean }) => <div data-edit-documents={canEdit} /> }));
 let preview: editor.DraftPreview;
 const user = (role: string) => ({ id: 'author', email: 'author@example.test', roles: [role] });
 const search = (params: Record<string, string> = {}) => ({ searchParams: Promise.resolve(params) });
@@ -52,8 +52,18 @@ describe('editorial workspace capabilities', () => {
     expect(output).toContain('Corrected draft wording.');
   });
   it('does not offer another review or publication for an already published session', async () => {
-    preview.session.status = 'published'; preview.newVersionId = 'published-copy'; preview.searchIndexStatus = 'pending'; vi.mocked(currentUser).mockResolvedValue(user('admin'));
-    const output = await html(EditorPage(search({ sessionId: 'session' }))); expect(output).toContain('/countries/XA/versions/published-copy'); expect(output).not.toContain('value="publish"'); expect(output).not.toContain('value="approve"');
+    preview.session.status = 'published';
+    preview.newVersionId = 'published-copy';
+    preview.newVersionLabel = '1949-1';
+    vi.mocked(currentUser).mockResolvedValue(user('admin'));
+    const output = await html(EditorPage(search({ sessionId: 'session', published: '1' })));
+    const dom = new DOMParser().parseFromString(output, 'text/html');
+    expect(dom.querySelectorAll('a[href="/countries/XA/versions/published-copy"]')).toHaveLength(1);
+    expect(dom.querySelector('.status-steps, .alert-success, input[value="publish"], input[value="approve"]')).toBeNull();
+    expect(dom.querySelector('[data-edit-documents]')?.getAttribute('data-edit-documents')).toBe('false');
+    expect(dom.querySelector('[data-work-collection-menu] button[aria-label="Show article navigation"]')).not.toBeNull();
+    expect(dom.querySelector('aside[aria-label="Work context"]')?.textContent).toContain('Published as version 1949-1.');
+
   });
   it('does not offer editorial commands to a viewer', async () => {
     vi.mocked(currentUser).mockResolvedValue(user('viewer')); const output = await html(EditorPage(search({ sessionId: 'session' }))); expect(output).not.toContain('/editor/command'); expect(editor.getDraftPreview).not.toHaveBeenCalled();

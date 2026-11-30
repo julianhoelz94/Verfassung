@@ -87,6 +87,10 @@ export function DocumentManager(props: {
     } finally { busy.current = false; setPending(false); }
   }
   return <DocumentAttachmentTemplate heading={props.heading} headingLevel={props.headingLevel} canCreate={props.canCreate} folders={props.folders} links={links} documents={documents} revisions={revisions} canEdit={props.canEdit} pending={pending} error={error} notice={notice}
+    description={props.canEdit && props.targetType === 'constitution' ? t({
+      en: 'Link a scan or reference work that helps verify the text of this constitution. It will be available for the whole constitution.',
+      de: 'Verknüpfen Sie einen Scan oder ein Nachschlagewerk, mit dem sich der Verfassungstext überprüfen lässt. Der Beleg gilt für die gesamte Verfassung.',
+    }) : undefined}
     searchPending={searchPending} revisionPending={revisionPending} documentTotal={total} documentOffset={offset}
     contextFields={mode => <details><summary>{t({ en: 'Citation note / relevant passage', de: 'Zitiernotiz / relevante Stelle' })}</summary>
       <TextArea form={`${id}-${mode}-note`} label={t({ en: 'Note for this attachment', de: 'Notiz zu dieser Verknüpfung' })} rows={2} maxLength={4000} value={citationNote} onChange={event => setCitationNote(event.target.value)}

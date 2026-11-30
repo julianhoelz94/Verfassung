@@ -15,8 +15,8 @@ export function EditorNavigationToggle() {
     aria-label={label} title={label} onClick={navigation.toggle}><PanelLeft size={18} aria-hidden="true" /></button>;
 }
 
-export function EditorWorkspace({ navigation, session, children, inlineControls = false }: { navigation: ReactNode; session?: ReactNode; children: ReactNode; inlineControls?: boolean }) {
-  const [shown, setShown] = useState(false), id = useId(), t = useTranslation();
+export function EditorNavigationProvider({ children }: { children: ReactNode }) {
+  const [shown, setShown] = useState(false), id = useId();
   useEffect(() => {
     try {
       const value = localStorage.getItem('atlas-editor-navigation');
@@ -27,11 +27,14 @@ export function EditorWorkspace({ navigation, session, children, inlineControls 
     const next = !shown; setShown(next);
     try { localStorage.setItem('atlas-editor-navigation', next ? 'shown' : 'hidden'); } catch { /* View preference is optional. */ }
   }
-  const sessionDetails = session ? <details className={styles.session}><summary>{t({ en: 'Session and publication', de: 'Sitzung und Veröffentlichung' })}</summary>{session}</details> : null;
-  return <NavigationContext.Provider value={{ shown, id, toggle: toggleNavigation }}><div className={styles.workspace} data-navigation={shown ? 'shown' : 'hidden'}>
-    {!inlineControls ? <div className={styles.controls}><EditorNavigationToggle />{sessionDetails}</div> : null}
-    <div id={id} hidden={!shown} className={styles.navigation}>{navigation}</div>
+  return <NavigationContext.Provider value={{ shown, id, toggle: toggleNavigation }}>{children}</NavigationContext.Provider>;
+}
+
+export function EditorWorkspace({ navigation, children }: { navigation: ReactNode; children: ReactNode }) {
+  const controls = useContext(NavigationContext);
+  if (!controls) throw new Error('EditorWorkspace requires EditorNavigationProvider');
+  return <div className={styles.workspace} data-navigation={controls.shown ? 'shown' : 'hidden'}>
+    <div id={controls.id} hidden={!controls.shown} className={styles.navigation}>{navigation}</div>
     <div className={styles.document}>{children}</div>
-    {inlineControls ? sessionDetails : null}
-  </div></NavigationContext.Provider>;
+  </div>;
 }

@@ -233,7 +233,7 @@ export const ui = {
     addTopLevelUnit: { en: 'Add top-level unit', de: 'Einheit auf oberster Ebene hinzufügen' },
     add: { en: 'Add', de: 'Hinzufügen' },
     publishedNewVersion: { en: 'Published as a new version.', de: 'Als neue Fassung veröffentlicht.' },
-    publishedAsVersion: { en: 'Published as version', de: 'Als Fassung veröffentlicht' },
+    publishedAsVersion: { en: 'Published as version', de: 'Veröffentlicht als Fassung' },
     articles: { en: 'Articles', de: 'Artikel' },
     topLevelUnits: { en: 'Top-level units', de: 'Einheiten auf oberster Ebene' },
     unit: { en: 'Unit', de: 'Einheit' },

@@ -1,2 +1,3 @@
 .documentSection { min-width:0; }
 .documentSection > :global(.action-bar) { margin-top:var(--space-3); }
+.versionLabel { display:inline-block; max-width:100%; overflow-wrap:anywhere; }

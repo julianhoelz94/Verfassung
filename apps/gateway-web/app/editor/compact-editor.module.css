@@ -67,10 +67,10 @@
 @media (max-width:600px) {
   .document { padding:12px; }
   .endnotes { margin:0 12px 12px; }
-  .viewbar { gap:0; padding:3px 6px; }
+  .viewbar { gap:0; padding:0 6px; }
   .viewbar > button,.viewbar > a { min-height:44px; min-width:44px; padding:6px 8px; }
   .viewbar > button:not([aria-pressed=true]) .viewLabel,.viewbar > a .viewLabel { display:none; }
-  .toolbar { padding:4px 6px; gap:0; }
+  .toolbar { padding:2px 6px; gap:0; }
   .context { position:absolute; width:1px; min-width:0; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   .tools { display:grid; grid-template-columns:repeat(auto-fit,minmax(44px,1fr)); width:100%; }
   .tools > span:not(.separator) { display:contents; }

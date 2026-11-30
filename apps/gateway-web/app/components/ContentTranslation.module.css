@@ -11,7 +11,8 @@
 .busy { animation:translation-spin 1s linear infinite; }
 @keyframes translation-spin { to { transform:rotate(360deg); } }
 @media(max-width:680px) {
-  [role='toolbar'] .tooltip { position:fixed;top:auto;inset-inline-end:12px;margin-block-start:calc(var(--page-menu-height) - 6px); }
+  [role='toolbar'] .control { position:static; }
+  [role='toolbar'] .tooltip { inset-inline-end:12px; }
 }
 @media(pointer:coarse) { .button { width:44px;height:44px; } }
 @media(prefers-reduced-motion:reduce) { .busy { animation:none; } }

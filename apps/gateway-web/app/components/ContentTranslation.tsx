@@ -128,13 +128,24 @@ function translationConsentToolbar({ authenticated, enabled, busy, translated, f
     </Inline>;
 }
 
-/** Render the same accessible icon, tooltip and disabled/sign-in state without changing component identity. */
 function translationIconControl({ authenticated, enabled, busy, translated, label, tooltipId, showOriginal, requestTranslation }: TranslationControls, slotted: boolean) {
   const Icon = busy ? LoaderCircle : translated ? Undo2 : Languages;
-  return <span className={styles.toolbar} data-slotted={slotted}><span className={styles.control}>
-    {!authenticated ? <Link href="/login" className={styles.button} aria-label={label} aria-describedby={tooltipId}><Languages className={styles.icon} aria-hidden="true" /></Link> : <button type="button" className={styles.button} aria-label={label} aria-describedby={tooltipId} aria-busy={busy} onClick={translated ? showOriginal : enabled ? requestTranslation : undefined} aria-disabled={!enabled || busy} disabled={busy}><Icon className={[styles.icon, busy ? styles.busy : ''].join(' ')} aria-hidden="true" /></button>}
-    <span id={tooltipId} role="tooltip" className={styles.tooltip}>{label}</span>
-  </span></span>;
+  const action = translated ? showOriginal : requestTranslation;
+  return <span className={styles.toolbar} data-slotted={slotted}>
+    <span className={styles.control}>
+      {authenticated ? (
+        <button type="button" className={styles.button} aria-label={label} aria-describedby={tooltipId}
+          aria-busy={busy} aria-disabled={!enabled || busy} disabled={busy} onClick={enabled ? action : undefined}>
+          <Icon className={[styles.icon, busy ? styles.busy : ''].join(' ')} aria-hidden="true" />
+        </button>
+      ) : (
+        <Link href="/login" className={styles.button} aria-label={label} aria-describedby={tooltipId}>
+          <Languages className={styles.icon} aria-hidden="true" />
+        </Link>
+      )}
+      <span id={tooltipId} role="tooltip" className={styles.tooltip}>{label}</span>
+    </span>
+  </span>;
 }
 
 /** Select only opted-in authored nodes in the nearest translation region, preserving encounter order. */

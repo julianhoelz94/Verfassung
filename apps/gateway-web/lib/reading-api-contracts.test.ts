@@ -65,6 +65,15 @@ describe('complete content enumeration and write outcomes', () => {
     const first = json(Array.from({ length: 200 }, (_, i) => ({ id: String(i) }))); first.headers.set('X-Total-Count', '201');
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(first).mockResolvedValueOnce(json({}, 503)); await expect(api.listAllUnits('snapshot')).rejects.toBeInstanceOf(api.ApiUnavailableError);
   });
+  it('distinguishes incomplete snapshot pages from a valid empty constitution', async () => {
+    const upstream = vi.spyOn(globalThis, 'fetch');
+    upstream.mockResolvedValueOnce(json([], 404));
+    await expect(api.listSnapshotUnits('missing')).rejects.toBeInstanceOf(api.ApiUnavailableError);
+    upstream.mockResolvedValueOnce(new Response('[]', { headers: { 'X-Total-Count': '1' } }));
+    await expect(api.listSnapshotUnits('incomplete')).rejects.toBeInstanceOf(api.ApiUnavailableError);
+    upstream.mockResolvedValueOnce(json([]));
+    await expect(api.listSnapshotUnits('empty')).resolves.toEqual([]);
+  });
   it('creates a missing country once and never updates an existing country', async () => {
     const upstream = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(json({}, 404)).mockResolvedValueOnce(json({ id: 'country' })).mockResolvedValueOnce(json({ id: 'country' }));
     await api.ensureCountry('XA', 'Republic', bearer); await api.ensureCountry('XA', 'Replacement name', bearer);

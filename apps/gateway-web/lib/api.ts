@@ -13,6 +13,7 @@ export type VersionSummary = {
   verifiedBy: string | null;
   verifiedAt: string | null;
   predecessorVersionId?: string | null;
+  legalPredecessorVersionId?: string | null;
   legalVersionId?: string | null;
   currentVersionId?: string | null;
   hopKind?: string;
@@ -586,15 +587,24 @@ export function listAllUnits(versionId: string, includeBody?: boolean, authoriza
   return listAllContent('units', versionId, includeBody, authorization);
 }
 
-async function listAllContent(resource: 'articles' | 'units', versionId: string, includeBody?: boolean, authorization?: string): Promise<ArticleSummary[]> {
+/** Comparisons need every page to distinguish a removed passage from a missing response. */
+export function listSnapshotUnits(versionId: string): Promise<ArticleSummary[]> {
+  return listAllContent('units', versionId, true, undefined, true);
+}
+
+async function listAllContent(resource: 'articles' | 'units', versionId: string, includeBody?: boolean, authorization?: string, requireComplete = false): Promise<ArticleSummary[]> {
   const all: ArticleSummary[] = [];
   let offset = 0;
   let total = Number.POSITIVE_INFINITY;
   while (offset < total) {
     const page = await listContentPage(resource, versionId, offset, ARTICLE_PAGE_SIZE, includeBody, authorization);
-    if (!page) return all;
+    if (!page) {
+      if (requireComplete) throw new ApiUnavailableError('content');
+      return all;
+    }
     all.push(...page.items);
     total = page.total;
+    if (requireComplete && all.length < total && page.items.length < ARTICLE_PAGE_SIZE) throw new ApiUnavailableError('content');
     if (page.items.length === 0) break;
     offset += ARTICLE_PAGE_SIZE;
   }

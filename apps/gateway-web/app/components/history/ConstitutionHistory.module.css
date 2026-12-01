@@ -258,6 +258,18 @@
 .event p {
   line-height: 1.7;
 }
+.revisionText {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: .5rem 1rem;
+}
+.revisionText dt {
+  color: var(--color-ink-2);
+}
+.revisionText dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .meta {
   display: flex;
   gap: 14px;

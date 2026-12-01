@@ -4,12 +4,12 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import CountryPage from '../countries/[code]/page';
 import JurisdictionPage from '../jurisdictions/[id]/page';
 import { ConstitutionHistoryPage as ConstitutionOverview } from './history/ConstitutionHistoryPage';
-import { getCountry, getConstitutionEvents, getWikiPage, listConstitutionAmendments, listAllUnits, resolveUnit, type ConstitutionSummary, type VersionSummary } from '../../lib/api';
+import { getCountry, getConstitutionEvents, getWikiPage, listConstitutionAmendments, listSnapshotUnits, resolveUnit, type ConstitutionSummary, type VersionSummary } from '../../lib/api';
 import { getJurisdiction, type JurisdictionDetail } from '../../lib/migration-api';
 import { listDocumentLinks } from '../../lib/document-api';
 import { currentUser } from '../../lib/session';
 
-vi.mock('../../lib/api', () => ({ getCountry: vi.fn(), getConstitutionEvents: vi.fn(), listConstitutionAmendments: vi.fn(), getWikiPage: vi.fn(), listAllUnits: vi.fn(), resolveUnit: vi.fn() }));
+vi.mock('../../lib/api', () => ({ getCountry: vi.fn(), getConstitutionEvents: vi.fn(), listConstitutionAmendments: vi.fn(), getWikiPage: vi.fn(), listSnapshotUnits: vi.fn(), resolveUnit: vi.fn() }));
 vi.mock('../../lib/migration-api', () => ({ getJurisdiction: vi.fn() }));
 vi.mock('../../lib/document-api', () => ({ listDocumentLinks: vi.fn() }));
 vi.mock('../../lib/session', () => ({ currentUser: vi.fn() }));
@@ -90,7 +90,7 @@ it('keeps passage History grouped and renders exact reference-only wording with 
     sourceVersionId: beforeRef.versionId, targetVersionId: afterRef.versionId,
     changes: [{id: 'change', articleId: null, articleNumber: '1', changeType: 'changed', note: 'Public explanation', beforeRef, afterRef}],
   }]);
-  vi.mocked(listAllUnits).mockResolvedValue([{id: 'before-occ', logicalId: 'assembly', versionId: 'published-snapshot', articleNumber: '1', title: 'Assembly', sortOrder: 1, content: []}]);
+  vi.mocked(listSnapshotUnits).mockResolvedValue([{id: 'before-occ', logicalId: 'assembly', versionId: 'published-snapshot', articleNumber: '1', title: 'Assembly', sortOrder: 1, content: []}]);
   vi.mocked(resolveUnit).mockImplementation(async versionId => ({
     ...(versionId === beforeRef.versionId ? beforeRef : afterRef), constitutionId: 'charter',
     pathLabels: ['Article 1'], deepLink: `/countries/DE/versions/${versionId}#unit`,
@@ -103,4 +103,33 @@ it('keeps passage History grouped and renders exact reference-only wording with 
   expect(group.querySelector('[data-passage-side="after"]')?.textContent).toContain('Everyone may assemble.');
   expect(page.querySelector('a[href="/countries/DE/versions/published-snapshot#unit-before-occ"]')?.textContent).toContain('Back to viewer');
   expect([...group.querySelectorAll('a')].some(link => link.textContent === '1900')).toBe(true);
+});
+
+it('shows incomplete passage history when a published snapshot cannot be loaded', async () => {
+  vi.mocked(listSnapshotUnits).mockRejectedValue(new Error('content offline'));
+  const page = markup(await ConstitutionOverview({
+    params: Promise.resolve({code: 'DE', constitutionId: 'charter'}),
+    searchParams: Promise.resolve({passage: 'assembly', sourceVersion: 'published-snapshot'}),
+  }));
+  expect(page.textContent).toContain('The published history for this passage is incomplete.');
+  expect(page.textContent).not.toContain('No changes were found');
+  expect(page.textContent).not.toContain('No published events match these filters.');
+});
+
+it('compares unrecorded wording by published edition and keeps the comparison scoped to the footnote', async () => {
+  const next = { ...version, id: 'next', versionLabel: '1905', predecessorVersionId: version.id };
+  vi.mocked(getCountry).mockResolvedValue({ id: 'country', isoCode: 'DE', name: 'Germany', constitutions: [{ ...charter, versions: [version, next] }] });
+  vi.mocked(listSnapshotUnits).mockImplementation(async id => [{
+    id: 'root-' + id, logicalId: 'assembly', versionId: id, articleNumber: '1', title: 'Assembly', sortOrder: 1,
+    content: [{ type: 'text', logicalId: 'note', format: 'footnote', footnoteLabel: '1', text: id === version.id ? 'Original.' : 'Revised.' }],
+  }]);
+  const page = markup(await ConstitutionOverview({
+    params: Promise.resolve({code: 'DE', constitutionId: 'charter'}),
+    searchParams: Promise.resolve({passage: 'assembly', sourceVersion: version.id}),
+  }));
+  const note = page.querySelector<HTMLAnchorElement>('article h4 a')!;
+  expect(note.textContent).toBe('Footnote 1');
+  expect(new URL(note.href).searchParams.get('passage')).toBe('note');
+  expect(page.querySelector('article dl')?.textContent).toBe('1900Original.1905Revised.');
+  expect(page.querySelector('#constitution-contents')?.hasAttribute('hidden')).toBe(true);
 });

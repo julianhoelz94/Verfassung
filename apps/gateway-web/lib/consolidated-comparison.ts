@@ -92,6 +92,7 @@ export function indexPassages(
 ): Map<string, IndexedPassage> {
   const result = new Map<string, IndexedPassage>();
   function entries(items: OrderedEntry[], parents: string[], path: string[]) {
+    const textCount = items.filter((item) => !item.node).length;
     for (const [position, entry] of items.entries()) {
       const node = entry.node,
         id = node?.logicalId ?? entry.logicalId;
@@ -102,7 +103,7 @@ export function indexPassages(
       const label = node
         ? [...path, segment].filter(Boolean).join(" › ")
         : path.join(" › ") +
-          (items.filter((item) => !item.node).length > 1
+          (textCount > 1
             ? " · Text " + (position + 1)
             : "");
       result.set(id, {
@@ -173,8 +174,14 @@ export function consolidatePassages(
   afterArticles: ArticleSummary[],
   amendments: Amendment[],
 ): ConsolidatedPassage[] {
-  const before = indexPassages(beforeArticles),
-    after = indexPassages(afterArticles);
+  return compareIndexedPassages(indexPassages(beforeArticles), indexPassages(afterArticles), amendments);
+}
+
+export function compareIndexedPassages(
+  before: Map<string, IndexedPassage>,
+  after: Map<string, IndexedPassage>,
+  amendments: Amendment[],
+): ConsolidatedPassage[] {
   const recorded = new Set(
     amendments.flatMap((a) =>
       a.changes.flatMap((c) =>

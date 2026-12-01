@@ -132,6 +132,7 @@ export function ConstitutionViewer({
           label={t({ en: "Constitution viewer", de: "Verfassungsansicht" })}
         >
           <button
+            hidden={!navigation}
             className={styles.tool}
             aria-expanded={contents}
             aria-controls="constitution-contents"

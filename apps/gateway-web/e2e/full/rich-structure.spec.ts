@@ -53,3 +53,26 @@ test('rich table, note and reference changes appear in compare and search', asyn
   await page.locator('main').getByRole('button', { name: 'Search', exact: true }).click();
   await expect(page.getByText('Biennial').first()).toBeVisible();
 });
+
+test('passage history shows the cited footnote and keeps an unchanged passage concise', async ({ page }) => {
+  const reader = `/countries/XC/versions/${ids.versions['xc-2020']}`;
+  await page.goto(reader);
+  const passageLink = (text: string) => page.locator('[data-reader-document] li')
+    .filter({ has: page.getByText(text, { exact: true }) })
+    .getByRole('link', { name: 'History of this passage', exact: true });
+  await passageLink('Every person has equal standing.').click();
+  await expect(page.getByRole('heading', { name: '2020 → 2024' })).toBeVisible();
+  const note = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Footnote 1', exact: true }) }).last();
+  await expect(note).toContainText('The original source note.');
+  await expect(note).toContainText('The revised source note.');
+  await expect(page.getByText('Biennial', { exact: true })).toHaveCount(0);
+  await page.getByRole('link', { name: '← Back to viewer', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(reader + '#unit-'));
+  await passageLink('We establish this charter.').click();
+  await expect(page.getByText('No changes were found in the published history of this passage.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'History filters' })).toHaveCount(0);
+  await expect(page.getByText('Compare legal versions', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Filter', exact: true })).toHaveCount(0);
+  await expect(page.getByText(/^Last viewed ·/)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /^← Back to/ })).toHaveCount(1);
+});

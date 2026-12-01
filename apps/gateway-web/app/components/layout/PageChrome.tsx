@@ -32,8 +32,9 @@ export function PageMenuDivider() {
 export function PageContentsLayout({ navigation, navigationId, navigationRef, expanded, children }: {
   navigation: ReactNode; navigationId: string; navigationRef?: Ref<HTMLElement>; expanded: boolean; children: ReactNode;
 }) {
-  return <div className={styles.layout} data-navigation={expanded}>
-    <aside ref={navigationRef} className={styles.navigation} hidden={!expanded} id={navigationId}>{navigation}</aside>
+  const showNavigation = Boolean(navigation) && expanded;
+  return <div className={styles.layout} data-navigation={showNavigation}>
+    <aside ref={navigationRef} className={styles.navigation} hidden={!showNavigation} id={navigationId}>{navigation}</aside>
     {children}
   </div>;
 }

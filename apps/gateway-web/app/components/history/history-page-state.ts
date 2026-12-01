@@ -1,6 +1,6 @@
 import {
   getVersion,
-  listAllUnits,
+  listSnapshotUnits,
   resolveUnit,
   type Amendment,
   type AmendmentUnitRef,
@@ -61,6 +61,7 @@ export async function historySnapshotAliases(
 export async function historyPassageScope(
   query: ViewerQuery,
   knownSource: (id: string | undefined) => boolean,
+  loadUnits = listSnapshotUnits,
 ) {
   const scope = new Set<string>(query.passage ? [query.passage] : []);
   const initial = {
@@ -74,9 +75,7 @@ export async function historyPassageScope(
     !knownSource(query.sourceVersion)
   )
     return initial;
-  const articles = await listAllUnits(query.sourceVersion, true).catch(
-    () => null,
-  );
+  const articles = await loadUnits(query.sourceVersion).catch(() => null);
   if (!articles) return { ...initial, scopeUnavailable: true };
   const article = articles.find(
     (a) => a.logicalId === query.passage || a.id === query.passage,

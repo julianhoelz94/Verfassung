@@ -40,7 +40,7 @@ dependencies {
   implementation("org.springframework.security:spring-security-crypto")
   implementation("tools.jackson.module:jackson-module-kotlin")
   implementation("com.yubico:webauthn-server-core:2.10.1")
-  implementation("com.google.zxing:core:3.5.4")
+  implementation("com.google.zxing:core:3.6.0")
   implementation("org.jetbrains.kotlin:kotlin-reflect")
   runtimeOnly("org.postgresql:postgresql")
   implementation("org.springframework.boot:spring-boot-starter-flyway")
